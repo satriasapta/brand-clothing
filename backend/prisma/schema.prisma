@@ -1,0 +1,278 @@
+// =============================================================
+// MVP Toko Online Brand Baju — Prisma Schema (Prisma 6.x)
+// Uang  : Int (rupiah, tanpa desimal)
+// Berat : Int (gram)
+// Waktu : DateTime (UTC)
+// =============================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------
+// ENUMS
+// ---------------------------------------------------------------
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PAID
+  PROCESSING
+  SHIPPED
+  COMPLETED
+  EXPIRED
+  CANCELLED
+}
+
+enum StatusChangeSource {
+  SYSTEM  // checkout / kegagalan sistem
+  WEBHOOK // notifikasi Midtrans
+  ADMIN   // aksi admin
+  JOB     // job expire otomatis
+}
+
+// ---------------------------------------------------------------
+// ADMIN
+// ---------------------------------------------------------------
+
+model Admin {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String
+  name         String
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@map("admins")
+}
+
+// ---------------------------------------------------------------
+// KATALOG
+// ---------------------------------------------------------------
+
+model Category {
+  id        String    @id @default(cuid())
+  name      String
+  slug      String    @unique
+  sortOrder Int       @default(0)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  products  Product[]
+
+  @@map("categories")
+}
+
+model Product {
+  id          String           @id @default(cuid())
+  categoryId  String
+  name        String
+  slug        String           @unique
+  description String           @db.Text
+  price       Int              // harga dasar (rupiah)
+  weightGram  Int              // berat per pcs (gram)
+  isFeatured  Boolean          @default(false)
+  isActive    Boolean          @default(true)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  category    Category         @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  images      ProductImage[]
+  variants    ProductVariant[]
+  orderItems  OrderItem[]
+
+  @@index([categoryId])
+  @@index([isActive, isFeatured])
+  @@index([createdAt])
+  @@map("products")
+}
+
+model ProductImage {
+  id        String   @id @default(cuid())
+  productId String
+  url       String   // path relatif, contoh: /uploads/products/clx123abc.webp
+  alt       String?
+  sortOrder Int      @default(0) // 0 = gambar utama
+  createdAt DateTime @default(now())
+
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, sortOrder])
+  @@map("product_images")
+}
+
+model ProductVariant {
+  id            String      @id @default(cuid())
+  productId     String
+  size          String      // contoh: S, M, L, XL, XXL, All Size
+  color         String      // contoh: Hitam, Putih, Navy
+  sku           String?     @unique
+  stock         Int         @default(0)
+  priceOverride Int?        // null = pakai Product.price
+  isActive      Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  product       Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  orderItems    OrderItem[]
+
+  @@unique([productId, size, color])
+  @@index([productId])
+  @@map("product_variants")
+}
+
+// ---------------------------------------------------------------
+// PENGATURAN PENGIRIMAN
+// ---------------------------------------------------------------
+
+model Courier {
+  id          String   @id @default(cuid())
+  code        String   @unique // jne | jnt | sicepat
+  name        String           // JNE | J&T Express | SiCepat
+  isActive    Boolean  @default(true)
+  trackingUrl String           // tautan pelacakan resmi kurir (cadangan)
+  sortOrder   Int      @default(0)
+  updatedAt   DateTime @updatedAt
+
+  @@map("couriers")
+}
+
+model StoreSetting {
+  id               Int      @id @default(1) // singleton: selalu 1 baris dengan id = 1
+  flatShippingCost Int      @default(25000)
+  flatShippingEtd  String   @default("2-5 hari")
+  updatedAt        DateTime @updatedAt
+
+  @@map("store_settings")
+}
+
+// ---------------------------------------------------------------
+// PESANAN
+// ---------------------------------------------------------------
+
+model Order {
+  id                        String      @id @default(cuid())
+  orderNumber               String      @unique // = order_id Midtrans, contoh INV-20261105-7K2QX
+  accessToken               String      @unique // token acak 32 karakter untuk halaman status publik
+  status                    OrderStatus @default(PENDING_PAYMENT)
+
+  // Penerima
+  customerName              String
+  customerPhone             String      // dinormalisasi: 08xxxxxxxxxx
+  customerEmail             String
+  shippingAddress           String      // jalan, nomor rumah, RT/RW
+  destinationAreaId         String?     // area id Biteship (null jika mode isi manual)
+  destinationAreaLabel      String      // contoh: "Kebayoran Baru, Jakarta Selatan, DKI Jakarta. 12120"
+  destinationPostalCode     String?
+  notes                     String?
+
+  // Pengiriman (dipilih pembeli saat checkout)
+  courierCode               String      // jne | jnt | sicepat | flat
+  courierName               String
+  courierServiceCode        String
+  courierServiceName        String
+  shippingEtd               String?
+  isFallbackShipping        Boolean     @default(false)
+  totalWeightGram           Int
+  chargeableWeightGram      Int
+
+  // Nominal (rupiah)
+  subtotal                  Int
+  shippingCost              Int
+  grandTotal                Int
+
+  // Midtrans
+  snapToken                 String?
+  snapRedirectUrl           String?
+  paymentType               String?     // bank_transfer, qris, gopay, shopeepay, credit_card, dst.
+  midtransTransactionId     String?
+  midtransTransactionStatus String?
+  expiresAt                 DateTime    // batas waktu pembayaran
+  paidAt                    DateTime?
+
+  // Resi (input manual admin)
+  trackingNumber            String?
+  trackingCourierCode       String?     // kurir aktual: jne | jnt | sicepat
+  shippedAt                 DateTime?
+  completedAt               DateTime?
+  cancelledAt               DateTime?
+  adminNote                 String?
+
+  createdAt                 DateTime    @default(now())
+  updatedAt                 DateTime    @updatedAt
+
+  items                     OrderItem[]
+  statusHistory             OrderStatusHistory[]
+  paymentNotifications      PaymentNotification[]
+
+  @@index([status])
+  @@index([createdAt])
+  @@index([customerPhone])
+  @@index([status, expiresAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id           String         @id @default(cuid())
+  orderId      String
+  productId    String
+  variantId    String
+
+  // Snapshot saat checkout (tidak ikut berubah walau produk diedit)
+  productName  String
+  variantSize  String
+  variantColor String
+  sku          String?
+  imageUrl     String?
+  unitPrice    Int
+  weightGram   Int
+  quantity     Int
+  lineTotal    Int
+
+  order        Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product      Product        @relation(fields: [productId], references: [id], onDelete: Restrict)
+  variant      ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([productId])
+  @@index([variantId])
+  @@map("order_items")
+}
+
+model OrderStatusHistory {
+  id         String             @id @default(cuid())
+  orderId    String
+  fromStatus OrderStatus?
+  toStatus   OrderStatus
+  source     StatusChangeSource
+  note       String?
+  createdAt  DateTime           @default(now())
+
+  order      Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@map("order_status_histories")
+}
+
+model PaymentNotification {
+  id                String   @id @default(cuid())
+  orderId           String?
+  orderNumber       String
+  transactionStatus String
+  fraudStatus       String?
+  statusCode        String
+  grossAmount       String
+  signatureValid    Boolean
+  payload           Json
+  createdAt         DateTime @default(now())
+
+  order             Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([orderNumber])
+  @@map("payment_notifications")
+}
