@@ -5,7 +5,8 @@ import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import { z } from 'zod';
 import { API_PREFIX } from './config/constants';
-import { env } from './config/env';
+import { apiDocsEnabled, env } from './config/env';
+import { createApiDocsRouter } from './lib/api-docs';
 import { logger } from './lib/logger';
 import { errorHandler } from './middlewares/error-handler';
 import { notFound } from './middlewares/not-found';
@@ -39,7 +40,7 @@ app.use(
   pinoHttp({
     logger,
     autoLogging: {
-      ignore: (req) => req.url === `${API_PREFIX}/health`,
+      ignore: (req) => req.url === `${API_PREFIX}/health` || (req.url ?? '').startsWith('/api/docs'),
     },
     customLogLevel: (_req, res, err) => {
       if (err || res.statusCode >= 500) return 'error';
@@ -65,6 +66,11 @@ app.use(
   '/uploads',
   express.static(UPLOAD_ROOT_DIR, { index: false, dotfiles: 'ignore', maxAge: '30d' }),
 );
+
+// Dokumentasi API (Swagger UI). Di bawah /api agar ikut diteruskan Nginx (`location /api/`).
+if (apiDocsEnabled) {
+  app.use('/api/docs', createApiDocsRouter());
+}
 
 app.use(API_PREFIX, apiRouter);
 

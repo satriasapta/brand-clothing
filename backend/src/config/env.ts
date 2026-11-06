@@ -50,6 +50,13 @@ const envSchema = z.object({
 
   UPLOAD_DIR: z.string().trim().min(1).default('./uploads'),
   MAX_UPLOAD_MB: z.coerce.number().positive().default(2),
+
+  // NOTE(scope): dokumentasi API (Swagger UI) atas permintaan pemilik proyek.
+  // Kosong = aktif di development, nonaktif di production.
+  API_DOCS_ENABLED: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    booleanString.optional(),
+  ),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -63,6 +70,9 @@ if (!parsed.success) {
 export const env = parsed.data;
 
 export const isProduction = env.NODE_ENV === 'production';
+
+/** Swagger UI di /api/docs: default aktif kecuali production. */
+export const apiDocsEnabled = env.API_DOCS_ENABLED ?? !isProduction;
 
 /** Daftar kurir yang selalu diminta ke Biteship (filter kurir aktif dilakukan setelah cache). */
 export const biteshipCouriers: readonly CourierCode[] = env.BITESHIP_COURIERS;

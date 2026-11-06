@@ -1,0 +1,2062 @@
+openapi: 3.1.0
+info:
+  title: Toko Baju API
+  version: 1.0.0
+  license:
+    name: Proprietary — hak cipta pemilik toko
+    identifier: LicenseRef-Proprietary
+  summary: REST API MVP Toko Online Brand Baju
+  description: |
+    API untuk toko online brand baju: katalog, keranjang, ongkir (Biteship), checkout & pembayaran
+    (Midtrans Snap), status pesanan, lacak resi, dan panel admin.
+
+    **Konvensi**
+    - Uang = integer rupiah (tanpa desimal). Berat = integer gram. Tanggal = ISO 8601 UTC.
+    - Respons sukses: `{ "success": true, "data": ... }`; list berhalaman menambah `meta`.
+    - Respons error: `{ "success": false, "error": { "code", "message", "details?" } }`.
+    - Endpoint admin memakai cookie httpOnly `admin_token` yang di-set oleh `POST /admin/auth/login`.
+      Di Swagger UI cukup jalankan login sekali — browser menyimpan cookie dan mengirimkannya otomatis.
+
+    Dokumentasi lengkap (alur checkout, webhook, state machine): `backend/docs/API.md`.
+servers:
+  - url: /api/v1
+    description: Server ini (relatif terhadap host yang membuka dokumentasi)
+  - url: http://localhost:4000/api/v1
+    description: Lokal (development)
+  - url: https://namabrand.id/api/v1
+    description: Production (contoh)
+
+tags:
+  - name: Sistem
+    description: Health check server & database
+  - name: Katalog
+    description: Kategori & produk publik
+  - name: Keranjang
+    description: Validasi harga & stok isi keranjang (keranjang disimpan di localStorage browser)
+  - name: Pengiriman
+    description: Pencarian kecamatan & ongkir (Biteship)
+  - name: Pesanan
+    description: Checkout, cek pesanan, status & lacak resi
+  - name: Pembayaran
+    description: Notifikasi Midtrans (dipanggil server Midtrans, bukan frontend)
+  - name: Admin - Auth
+    description: Login/logout admin dengan cookie httpOnly `admin_token`
+  - name: Admin - Dashboard
+    description: Ringkasan pesanan & penjualan
+  - name: Admin - Kategori
+    description: CRUD kategori produk
+  - name: Admin - Produk
+    description: CRUD produk
+  - name: Admin - Varian
+    description: Ukuran, warna, SKU, stok, dan harga khusus per produk
+  - name: Admin - Gambar
+    description: Upload, urutkan, dan hapus gambar produk
+  - name: Admin - Pengiriman
+    description: Kurir aktif & tarif flat cadangan
+  - name: Admin - Pesanan
+    description: Kelola pesanan, ubah status, input resi manual
+
+paths:
+  # =================================================================
+  # PUBLIK
+  # =================================================================
+  /health:
+    get:
+      tags: [Sistem]
+      operationId: getHealth
+      security: []
+      summary: Cek server & koneksi database
+      responses:
+        '200':
+          description: Server & database sehat
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data:
+                    type: object
+                    required: [status, db, time]
+                    properties:
+                      status: { type: string, const: ok }
+                      db: { type: string, const: ok }
+                      time: { type: string, format: date-time }
+        '503':
+          description: Database tidak dapat diakses (`INTERNAL_ERROR`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /categories:
+    get:
+      tags: [Katalog]
+      operationId: listCategories
+      security: []
+      summary: Daftar kategori
+      description: Urut `sortOrder`, lalu `name`.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Category' }
+
+  /products:
+    get:
+      tags: [Katalog]
+      operationId: listProducts
+      security: []
+      summary: Daftar produk (filter, cari, urut, pagination)
+      description: |
+        Hanya produk aktif yang punya minimal 1 varian aktif. Produk dengan semua stok 0 tetap tampil (`inStock: false`).
+        Beranda memakai `?featured=true&limit=8` dan `?sort=newest&limit=8`.
+      parameters:
+        - name: category
+          in: query
+          description: Slug kategori
+          schema: { type: string, maxLength: 160 }
+          example: kaos
+        - name: search
+          in: query
+          description: Cari di nama produk (case-insensitive)
+          schema: { type: string, maxLength: 100 }
+        - name: featured
+          in: query
+          description: '`true` = hanya produk unggulan'
+          schema: { type: string, enum: ['true', 'false'] }
+        - name: sort
+          in: query
+          description: Urut harga memakai `Product.price` (harga dasar)
+          schema: { type: string, enum: [newest, price_asc, price_desc], default: newest }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { type: boolean, const: true }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/ProductSummary' }
+                  meta: { $ref: '#/components/schemas/PaginationMeta' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+
+  /products/{slug}:
+    get:
+      tags: [Katalog]
+      operationId: getProductBySlug
+      security: []
+      summary: Detail produk
+      description: Hanya varian aktif. Produk nonaktif / tanpa varian aktif → 404.
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 160 }
+          example: kaos-oversize-basic
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data: { $ref: '#/components/schemas/ProductDetail' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /cart/validate:
+    post:
+      tags: [Keranjang]
+      operationId: validateCart
+      security: []
+      summary: Validasi harga & stok isi keranjang
+      description: |
+        Server menghitung ulang harga & stok. Status per item:
+        - `OK` — tersedia sesuai jumlah diminta
+        - `QUANTITY_ADJUSTED` — stok kurang, `quantity` dikoreksi ke stok tersedia
+        - `OUT_OF_STOCK` — stok 0
+        - `UNAVAILABLE` — varian/produk dihapus atau nonaktif
+
+        Item `OUT_OF_STOCK`/`UNAVAILABLE` tidak dihitung ke `subtotal`. `isValid = true` hanya jika semua item `OK`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items: { $ref: '#/components/schemas/CartItems' }
+            example:
+              items: [{ variantId: cmw39t4kn0005vbxox24vjwbp, quantity: 3 }]
+      responses:
+        '200':
+          description: Hasil validasi
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data: { $ref: '#/components/schemas/CartValidation' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+
+  /shipping/areas:
+    get:
+      tags: [Pengiriman]
+      operationId: searchAreas
+      security: []
+      summary: Autocomplete kecamatan (Biteship, cache 24 jam)
+      description: |
+        Maksimal 10 hasil. Jika Biteship gagal → 503 `SHIPPING_AREA_UNAVAILABLE`; frontend beralih ke mode isi manual
+        (kecamatan, kota, provinsi, kode pos). Rate limit 60x/menit per IP.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 3, maxLength: 50 }
+          example: kebayoran
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data:
+                    type: array
+                    maxItems: 10
+                    items: { $ref: '#/components/schemas/Area' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503':
+          description: Pencarian area Biteship gagal (`SHIPPING_AREA_UNAVAILABLE`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /shipping/rates:
+    post:
+      tags: [Pengiriman]
+      operationId: getShippingRates
+      security: []
+      summary: Opsi ongkir (Biteship, cache 24 jam, fallback tarif flat)
+      description: |
+        Salah satu `destinationAreaId` (dari autocomplete) atau `destinationPostalCode` (mode manual) wajib diisi;
+        jika keduanya ada, `destinationAreaId` dipakai.
+
+        Berat dihitung dari DB: `chargeableWeightGram = max(1000, ceil(totalWeightGram / 1000) × 1000)`.
+        Opsi diurutkan termurah dan hanya untuk kurir aktif. Jika Biteship gagal / tidak ada opsi kurir aktif →
+        `isFallback: true` dengan 1 opsi `courierCode: "flat"`. Rate limit 30x/menit per IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                destinationAreaId:
+                  type: [string, 'null']
+                  maxLength: 100
+                  example: IDNP6IDNC148IDND836
+                destinationPostalCode:
+                  type: [string, 'null']
+                  pattern: '^\d{5}$'
+                  example: null
+                items: { $ref: '#/components/schemas/CartItems' }
+            example:
+              destinationAreaId: IDNP6IDNC148IDND836
+              destinationPostalCode: null
+              items: [{ variantId: cmw39t4kn0005vbxox24vjwbp, quantity: 2 }]
+      responses:
+        '200':
+          description: Opsi pengiriman
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data: { $ref: '#/components/schemas/ShippingQuote' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /orders:
+    post:
+      tags: [Pesanan]
+      operationId: createOrder
+      security: []
+      summary: Buat pesanan + transaksi Midtrans Snap
+      description: |
+        1. Harga, berat, ongkir, dan total dihitung ulang di server.
+        2. Stok dikurangi (reservasi) dalam satu transaksi.
+        3. Transaksi Snap dibuat; frontend mengarahkan pembeli ke `redirectUrl`.
+
+        Jika Snap gagal → pesanan otomatis `CANCELLED`, stok dikembalikan, respons 502.
+        Rate limit 10x/menit per IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateOrderRequest' }
+      responses:
+        '201':
+          description: Pesanan dibuat
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data: { $ref: '#/components/schemas/CreateOrderResult' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '409':
+          description: Stok tidak cukup (`OUT_OF_STOCK`) — arahkan pembeli ke keranjang
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OutOfStockErrorResponse' }
+        '422':
+          description: Opsi kurir/layanan tidak tersedia lagi (`SHIPPING_OPTION_INVALID`) — muat ulang ongkir
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '502':
+          description: Gagal membuat transaksi Midtrans (`PAYMENT_GATEWAY_ERROR`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /orders/lookup:
+    post:
+      tags: [Pesanan]
+      operationId: lookupOrder
+      security: []
+      summary: Cari pesanan via nomor pesanan + nomor HP
+      description: |
+        Mengembalikan `accessToken` untuk membuka halaman status pesanan. Semua kegagalan memberi
+        404 dengan pesan yang sama ("Pesanan tidak ditemukan"). Rate limit 10x/menit per IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderNumber, phone]
+              properties:
+                orderNumber:
+                  type: string
+                  minLength: 1
+                  maxLength: 50
+                  description: Tidak case-sensitive (diubah ke huruf besar)
+                  example: INV-20261105-7K2QX
+                phone:
+                  type: string
+                  minLength: 1
+                  maxLength: 25
+                  description: Dinormalisasi (`+62`/`62` → `0`, spasi & tanda hubung dihapus)
+                  example: '081234567890'
+      responses:
+        '200':
+          description: Pesanan ditemukan
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data:
+                    type: object
+                    required: [orderNumber, accessToken]
+                    properties:
+                      orderNumber: { type: string, example: INV-20261105-7K2QX }
+                      accessToken: { type: string, minLength: 32, maxLength: 32 }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /orders/{orderNumber}:
+    get:
+      tags: [Pesanan]
+      operationId: getPublicOrder
+      security: []
+      summary: Detail pesanan publik (wajib token)
+      description: |
+        Token salah/tidak ada → 404. Email tidak ditampilkan; nomor HP dimasking.
+        `payment.canPay = status === PENDING_PAYMENT && sekarang < expiresAt`; `redirectUrl` hanya diisi jika `canPay`.
+      parameters:
+        - $ref: '#/components/parameters/OrderNumber'
+        - $ref: '#/components/parameters/OrderToken'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data: { $ref: '#/components/schemas/OrderPublic' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /orders/{orderNumber}/tracking:
+    get:
+      tags: [Pesanan]
+      operationId: getOrderTracking
+      security: []
+      summary: Lacak resi (wajib token, cache 3 jam)
+      description: |
+        Token salah → 404. Resi belum diinput admin → 404 "Resi belum tersedia".
+        Jika Biteship gagal tetap HTTP 200 dengan `source: "unavailable"`, `history: []`, dan `officialTrackingUrl`.
+      parameters:
+        - $ref: '#/components/parameters/OrderNumber'
+        - $ref: '#/components/parameters/OrderToken'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data: { $ref: '#/components/schemas/TrackingInfo' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /payments/midtrans-webhook:
+    post:
+      tags: [Pembayaran]
+      operationId: midtransWebhook
+      security: []
+      summary: Notifikasi pembayaran Midtrans
+      description: |
+        Dipanggil oleh Midtrans (Payment Notification URL). Tanpa auth & tanpa rate limit; keaslian dicek lewat
+        `signature_key = sha512(order_id + status_code + gross_amount + SERVER_KEY)` memakai string `gross_amount` persis dari payload.
+
+        Payload mentah selalu disimpan. Idempoten: notifikasi ganda tidak mengubah stok dua kali.
+        Nominal tidak sama dengan `grandTotal` → 200 tanpa perubahan status (dicatat di log).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MidtransNotification' }
+      responses:
+        '200':
+          description: Diterima (termasuk notifikasi yang diabaikan)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success]
+                properties:
+                  success: { type: boolean, const: true }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403':
+          description: Signature tidak valid (`INVALID_SIGNATURE`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # =================================================================
+  # ADMIN
+  # =================================================================
+  /admin/auth/login:
+    post:
+      tags: [Admin - Auth]
+      operationId: adminLogin
+      security: []
+      summary: Login admin (set cookie `admin_token`)
+      description: |
+        Cookie httpOnly `admin_token` (JWT, berlaku 1 hari, `SameSite=Lax`). Rate limit: 5 percobaan gagal / 15 menit per IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email, maxLength: 150, example: admin@namabrand.id }
+                password: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '200':
+          description: Login berhasil
+          headers:
+            Set-Cookie:
+              description: '`admin_token=<jwt>; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400` (+ `Secure` jika COOKIE_SECURE=true)'
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data:
+                    type: object
+                    required: [admin]
+                    properties:
+                      admin: { $ref: '#/components/schemas/AdminUser' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401':
+          description: Email atau password salah (`INVALID_CREDENTIALS`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /admin/auth/logout:
+    post:
+      tags: [Admin - Auth]
+      operationId: adminLogout
+      security: []
+      summary: Logout (hapus cookie)
+      responses:
+        '200': { $ref: '#/components/responses/NullData' }
+
+  /admin/auth/me:
+    get:
+      tags: [Admin - Auth]
+      operationId: adminMe
+      summary: Data admin yang sedang login
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data:
+                    type: object
+                    required: [admin]
+                    properties:
+                      admin: { $ref: '#/components/schemas/AdminUser' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /admin/dashboard/summary:
+    get:
+      tags: [Admin - Dashboard]
+      operationId: getDashboardSummary
+      summary: Ringkasan penjualan
+      description: |
+        Rentang dihitung dari `createdAt` (awal hari WIB untuk `today`).
+        - `totalOrders`: semua pesanan dalam rentang (semua status)
+        - `paidOrders`: status PAID, PROCESSING, SHIPPED, COMPLETED
+        - `totalSales`: Σ subtotal pesanan terbayar (tanpa ongkir); `totalGross`: Σ grandTotal
+        - `toProcess` (PAID + PROCESSING) & `awaitingPayment` (PENDING_PAYMENT) tidak terpengaruh rentang
+        - `recentOrders`: 5 pesanan terbaru (tidak terpengaruh rentang)
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - name: range
+          in: query
+          schema: { type: string, enum: [today, 7d, 30d, all], default: 30d }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data: { $ref: '#/components/schemas/DashboardSummary' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /admin/categories:
+    get:
+      tags: [Admin - Kategori]
+      operationId: adminListCategories
+      summary: Daftar kategori + jumlah produk
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/AdminCategory' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Admin - Kategori]
+      operationId: adminCreateCategory
+      summary: Tambah kategori
+      description: '`slug` kosong/tidak diisi → dibuat otomatis dari `name`. Slug bentrok → 409.'
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 50, example: Kaos }
+                slug: { $ref: '#/components/schemas/OptionalSlug' }
+                sortOrder: { type: integer, minimum: 0, maximum: 9999, default: 0 }
+      responses:
+        '201':
+          description: Kategori dibuat
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data: { $ref: '#/components/schemas/CategoryRecord' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /admin/categories/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    patch:
+      tags: [Admin - Kategori]
+      operationId: adminUpdateCategory
+      summary: Ubah kategori
+      description: Semua field opsional. Slug tidak berubah otomatis saat nama diubah.
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 2, maxLength: 50 }
+                slug: { $ref: '#/components/schemas/OptionalSlug' }
+                sortOrder: { type: integer, minimum: 0, maximum: 9999 }
+      responses:
+        '200':
+          description: Kategori diperbarui
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data: { $ref: '#/components/schemas/CategoryRecord' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Admin - Kategori]
+      operationId: adminDeleteCategory
+      summary: Hapus kategori
+      description: Ditolak 409 jika kategori masih punya produk.
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/NullData' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /admin/products:
+    get:
+      tags: [Admin - Produk]
+      operationId: adminListProducts
+      summary: Daftar produk
+      description: Urut `createdAt` terbaru. `totalStock` = jumlah stok semua varian (termasuk nonaktif).
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - name: search
+          in: query
+          description: Cari di nama produk
+          schema: { type: string, maxLength: 100 }
+        - name: categoryId
+          in: query
+          schema: { type: string, maxLength: 50 }
+        - name: isActive
+          in: query
+          schema: { type: string, enum: ['true', 'false'] }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { type: boolean, const: true }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/AdminProductListItem' }
+                  meta: { $ref: '#/components/schemas/PaginationMeta' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Admin - Produk]
+      operationId: adminCreateProduct
+      summary: Tambah produk + varian awal
+      description: |
+        Minimal 1 varian. Kombinasi `size`+`color` harus unik per produk (tidak case-sensitive dalam payload);
+        SKU unik global. `categoryId` tidak ditemukan → 400 dengan `details[].path = "categoryId"`.
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductCreateRequest' }
+      responses:
+        '201':
+          description: Produk dibuat
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data: { $ref: '#/components/schemas/AdminProductDetail' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /admin/products/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      tags: [Admin - Produk]
+      operationId: adminGetProduct
+      summary: Detail produk + semua varian (termasuk nonaktif) + gambar
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data: { $ref: '#/components/schemas/AdminProductDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Admin - Produk]
+      operationId: adminUpdateProduct
+      summary: Ubah data produk (tanpa varian)
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductUpdateRequest' }
+      responses:
+        '200':
+          description: Produk diperbarui
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data: { $ref: '#/components/schemas/AdminProductDetail' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Admin - Produk]
+      operationId: adminDeleteProduct
+      summary: Hapus produk
+      description: Ditolak 409 jika produk pernah dipesan (nonaktifkan saja). Jika berhasil, varian & file gambar ikut terhapus.
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/NullData' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /admin/products/{id}/variants:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    post:
+      tags: [Admin - Varian]
+      operationId: adminCreateVariant
+      summary: Tambah varian
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VariantInput' }
+            example: { size: L, color: Putih, sku: KOB-L-PTH, stock: 8, priceOverride: null, isActive: true }
+      responses:
+        '201':
+          description: Varian dibuat
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data: { $ref: '#/components/schemas/AdminVariant' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /admin/variants/{variantId}:
+    parameters:
+      - name: variantId
+        in: path
+        required: true
+        schema: { type: string, minLength: 1, maxLength: 50 }
+    patch:
+      tags: [Admin - Varian]
+      operationId: adminUpdateVariant
+      summary: Ubah varian (stok, harga, dll.)
+      description: 'Semua field opsional. `priceOverride: null` = kembali ke harga dasar produk.'
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VariantUpdateRequest' }
+      responses:
+        '200':
+          description: Varian diperbarui
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data: { $ref: '#/components/schemas/AdminVariant' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Admin - Varian]
+      operationId: adminDeleteVariant
+      summary: Hapus varian
+      description: Ditolak 409 jika varian pernah dipesan (nonaktifkan saja).
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/NullData' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /admin/products/{id}/images:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    post:
+      tags: [Admin - Gambar]
+      operationId: adminUploadImages
+      summary: Upload gambar produk (multipart)
+      description: |
+        Field `images`, 1–8 file per request, hanya JPG/PNG/WEBP, maksimal `MAX_UPLOAD_MB` (default 2 MB) per file.
+        Nama file diganti acak. Gambar baru ditaruh di urutan terakhir. Respons = semua gambar produk (urut `sortOrder`).
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [images]
+              properties:
+                images:
+                  type: array
+                  minItems: 1
+                  maxItems: 8
+                  items: { type: string, format: binary }
+            encoding:
+              images:
+                contentType: image/jpeg, image/png, image/webp
+      responses:
+        '201':
+          description: Gambar diunggah
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/AdminProductImage' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /admin/products/{id}/images/order:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    patch:
+      tags: [Admin - Gambar]
+      operationId: adminReorderImages
+      summary: Urutkan gambar
+      description: '`imageIds` harus berisi SEMUA id gambar produk tanpa duplikat; `sortOrder` di-set sesuai index (0 = gambar utama).'
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [imageIds]
+              properties:
+                imageIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  uniqueItems: true
+                  items: { type: string, minLength: 1, maxLength: 50 }
+      responses:
+        '200':
+          description: Urutan baru
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/AdminProductImage' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /admin/images/{imageId}:
+    parameters:
+      - name: imageId
+        in: path
+        required: true
+        schema: { type: string, minLength: 1, maxLength: 50 }
+    delete:
+      tags: [Admin - Gambar]
+      operationId: adminDeleteImage
+      summary: Hapus gambar + file fisik
+      description: Respons = gambar produk yang tersisa.
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200':
+          description: Gambar dihapus
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/AdminProductImage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /admin/couriers:
+    get:
+      tags: [Admin - Pengiriman]
+      operationId: adminListCouriers
+      summary: Daftar kurir
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Courier' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /admin/couriers/{code}:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        schema: { type: string, enum: [jne, jnt, sicepat] }
+    patch:
+      tags: [Admin - Pengiriman]
+      operationId: adminUpdateCourier
+      summary: Aktif/nonaktifkan kurir
+      description: Menonaktifkan kurir aktif terakhir → 422 `LAST_ACTIVE_COURIER`.
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [isActive]
+              properties:
+                isActive: { type: boolean }
+      responses:
+        '200':
+          description: Kurir diperbarui
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data: { $ref: '#/components/schemas/Courier' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422':
+          description: Tidak boleh menonaktifkan kurir aktif terakhir (`LAST_ACTIVE_COURIER`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/settings/shipping:
+    get:
+      tags: [Admin - Pengiriman]
+      operationId: adminGetShippingSettings
+      summary: Ambil tarif flat cadangan
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data: { $ref: '#/components/schemas/ShippingSettings' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    patch:
+      tags: [Admin - Pengiriman]
+      operationId: adminUpdateShippingSettings
+      summary: Ubah tarif flat cadangan
+      description: Minimal salah satu field diisi.
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                flatShippingCost: { type: integer, minimum: 0, maximum: 1000000, example: 30000 }
+                flatShippingEtd: { type: string, minLength: 1, maxLength: 30, example: 3-6 hari }
+      responses:
+        '200':
+          description: Pengaturan diperbarui
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data: { $ref: '#/components/schemas/ShippingSettings' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /admin/orders:
+    get:
+      tags: [Admin - Pesanan]
+      operationId: adminListOrders
+      summary: Daftar pesanan
+      description: Urut `createdAt` terbaru. `search` mencocokkan nomor pesanan, nama, atau nomor HP (contains, case-insensitive).
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/OrderStatus' }
+        - name: search
+          in: query
+          schema: { type: string, maxLength: 100 }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { type: boolean, const: true }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/AdminOrderListItem' }
+                  meta: { $ref: '#/components/schemas/PaginationMeta' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /admin/orders/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      tags: [Admin - Pesanan]
+      operationId: adminGetOrder
+      summary: Detail pesanan (semua kolom + item + riwayat status)
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data: { $ref: '#/components/schemas/AdminOrderDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /admin/orders/{id}/status:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    patch:
+      tags: [Admin - Pesanan]
+      operationId: adminUpdateOrderStatus
+      summary: Ubah status (PROCESSING, COMPLETED, CANCELLED)
+      description: |
+        Divalidasi lewat state machine:
+        - `PAID` → `PROCESSING`
+        - `SHIPPED` → `COMPLETED`
+        - `PENDING_PAYMENT` / `PAID` / `PROCESSING` → `CANCELLED` (stok dikembalikan; pesanan terbayar: refund manual di luar sistem)
+
+        `SHIPPED` (pakai endpoint resi), `PAID`, `EXPIRED`, dan transisi lain → 422 `INVALID_STATUS_TRANSITION`.
+        Respons = detail pesanan terbaru.
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { $ref: '#/components/schemas/OrderStatus' }
+                note: { type: [string, 'null'], maxLength: 300 }
+            example: { status: PROCESSING, note: Dikemas hari ini }
+      responses:
+        '200':
+          description: Status diperbarui
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data: { $ref: '#/components/schemas/AdminOrderDetail' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/InvalidStatusTransition' }
+
+  /admin/orders/{id}/tracking:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    patch:
+      tags: [Admin - Pesanan]
+      operationId: adminUpdateOrderTracking
+      summary: Input / koreksi nomor resi
+      description: |
+        - Status `PAID` / `PROCESSING` → menjadi `SHIPPED` (set `shippedAt`).
+        - Status `SHIPPED` → koreksi resi (status tetap, `shippedAt` tidak berubah, cache tracking lama dihapus).
+        - Status lain → 422.
+
+        `courierCode` default = kurir pesanan; WAJIB diisi jika pesanan memakai tarif flat (`isFallbackShipping`).
+        `trackingNumber` otomatis diubah ke huruf besar. Respons = detail pesanan terbaru.
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [trackingNumber]
+              properties:
+                courierCode: { type: string, enum: [jne, jnt, sicepat] }
+                trackingNumber: { type: string, pattern: '^[A-Za-z0-9]{5,50}$', example: JNE1234567890 }
+      responses:
+        '200':
+          description: Resi disimpan
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data: { $ref: '#/components/schemas/AdminOrderDetail' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/InvalidStatusTransition' }
+
+# =================================================================
+# COMPONENTS
+# =================================================================
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: admin_token
+      description: JWT di cookie httpOnly, di-set oleh `POST /admin/auth/login`.
+
+  parameters:
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 50, default: 12 }
+    IdPath:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 50 }
+    OrderNumber:
+      name: orderNumber
+      in: path
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 50 }
+      example: INV-20261105-7K2QX
+    OrderToken:
+      name: token
+      in: query
+      description: '`accessToken` pesanan (32 karakter). Wajib — tanpa token respons 404.'
+      schema: { type: string, maxLength: 100 }
+
+  responses:
+    NullData:
+      description: Berhasil
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [success, data]
+            properties:
+              success: { type: boolean, const: true }
+              data: { type: 'null' }
+    ValidationError:
+      description: Input tidak lolos validasi (`VALIDATION_ERROR`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example:
+            success: false
+            error:
+              code: VALIDATION_ERROR
+              message: Data tidak valid
+              details: [{ path: customer.phone, message: Nomor HP tidak valid }]
+    Unauthorized:
+      description: Belum login / sesi tidak valid (`UNAUTHORIZED`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    NotFound:
+      description: Data tidak ditemukan (`NOT_FOUND`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Conflict:
+      description: Data bentrok / masih dipakai (`CONFLICT`) — mis. slug/SKU duplikat, sudah pernah dipesan
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    RateLimited:
+      description: Terlalu banyak request (`RATE_LIMITED`)
+      headers:
+        RateLimit:
+          description: Kuota tersisa (IETF draft-8)
+          schema: { type: string }
+        RateLimit-Policy:
+          schema: { type: string }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    InvalidStatusTransition:
+      description: Transisi status tidak diizinkan (`INVALID_STATUS_TRANSITION`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  schemas:
+    # ---------------- Umum ----------------
+    ErrorCode:
+      type: string
+      enum:
+        - VALIDATION_ERROR
+        - UNAUTHORIZED
+        - INVALID_CREDENTIALS
+        - INVALID_SIGNATURE
+        - NOT_FOUND
+        - CONFLICT
+        - OUT_OF_STOCK
+        - SHIPPING_OPTION_INVALID
+        - INVALID_STATUS_TRANSITION
+        - LAST_ACTIVE_COURIER
+        - RATE_LIMITED
+        - PAYMENT_GATEWAY_ERROR
+        - SHIPPING_AREA_UNAVAILABLE
+        - INTERNAL_ERROR
+
+    ErrorResponse:
+      type: object
+      required: [success, error]
+      properties:
+        success: { type: boolean, const: false }
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { $ref: '#/components/schemas/ErrorCode' }
+            message: { type: string, description: 'Pesan dalam Bahasa Indonesia, aman ditampilkan ke pengguna' }
+            details:
+              type: array
+              description: Untuk VALIDATION_ERROR/CONFLICT berisi `{ path, message }`
+              items:
+                type: object
+                properties:
+                  path: { type: string, example: customer.phone }
+                  message: { type: string }
+
+    OutOfStockErrorResponse:
+      type: object
+      required: [success, error]
+      properties:
+        success: { type: boolean, const: false }
+        error:
+          type: object
+          required: [code, message, details]
+          properties:
+            code: { type: string, const: OUT_OF_STOCK }
+            message: { type: string }
+            details:
+              type: array
+              items:
+                type: object
+                required: [variantId, available]
+                properties:
+                  variantId: { type: string }
+                  available: { type: integer, minimum: 0, description: Stok yang masih tersedia }
+
+    PaginationMeta:
+      type: object
+      required: [page, limit, total, totalPages]
+      properties:
+        page: { type: integer, minimum: 1, example: 1 }
+        limit: { type: integer, minimum: 1, maximum: 50, example: 12 }
+        total: { type: integer, minimum: 0, example: 40 }
+        totalPages: { type: integer, minimum: 0, example: 4 }
+
+    OptionalSlug:
+      type: [string, 'null']
+      maxLength: 160
+      description: 'Huruf kecil, angka, tanda hubung (`^[a-z0-9]+(?:-[a-z0-9]+)*$`). Kosong/null = dibuat otomatis dari nama.'
+      example: kaos-oversize-basic
+
+    Rupiah:
+      type: integer
+      minimum: 0
+      description: Nominal rupiah (integer, tanpa desimal)
+
+    OrderStatus:
+      type: string
+      enum: [PENDING_PAYMENT, PAID, PROCESSING, SHIPPED, COMPLETED, EXPIRED, CANCELLED]
+      description: |
+        Label: PENDING_PAYMENT = Menunggu Pembayaran, PAID = Dibayar, PROCESSING = Diproses, SHIPPED = Dikirim,
+        COMPLETED = Selesai, EXPIRED = Kedaluwarsa, CANCELLED = Dibatalkan.
+
+    StatusChangeSource:
+      type: string
+      enum: [SYSTEM, WEBHOOK, ADMIN, JOB]
+
+    # ---------------- Katalog ----------------
+    Category:
+      type: object
+      required: [id, name, slug]
+      properties:
+        id: { type: string, example: cmw39t4k70004vbxozwkpsbe2 }
+        name: { type: string, example: Kaos }
+        slug: { type: string, example: kaos }
+
+    ProductSummary:
+      type: object
+      required: [id, name, slug, category, price, priceMax, imageUrl, isFeatured, inStock]
+      properties:
+        id: { type: string }
+        name: { type: string, example: Kaos Oversize Basic }
+        slug: { type: string, example: kaos-oversize-basic }
+        category:
+          type: object
+          required: [name, slug]
+          properties:
+            name: { type: string }
+            slug: { type: string }
+        price: { $ref: '#/components/schemas/Rupiah', description: Harga efektif termurah dari varian aktif }
+        priceMax: { $ref: '#/components/schemas/Rupiah', description: Harga efektif termahal dari varian aktif }
+        imageUrl: { type: [string, 'null'], example: /uploads/products/clx9abc.webp }
+        isFeatured: { type: boolean }
+        inStock: { type: boolean, description: Ada varian aktif dengan stok > 0 }
+
+    ProductDetail:
+      type: object
+      required: [id, name, slug, description, category, price, priceMax, weightGram, isFeatured, images, variants, sizes, colors]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        slug: { type: string }
+        description: { type: string }
+        category:
+          type: object
+          required: [name, slug]
+          properties:
+            name: { type: string }
+            slug: { type: string }
+        price: { $ref: '#/components/schemas/Rupiah', description: Harga efektif termurah }
+        priceMax: { $ref: '#/components/schemas/Rupiah', description: Harga efektif termahal }
+        weightGram: { type: integer, minimum: 1, example: 250 }
+        isFeatured: { type: boolean }
+        images:
+          type: array
+          items:
+            type: object
+            required: [id, url, alt]
+            properties:
+              id: { type: string }
+              url: { type: string, example: /uploads/products/clx9abc.webp }
+              alt: { type: [string, 'null'] }
+        variants:
+          type: array
+          description: Hanya varian aktif; urut ukuran (XS, S, M, L, XL, XXL, …)
+          items:
+            type: object
+            required: [id, size, color, sku, stock, price]
+            properties:
+              id: { type: string }
+              size: { type: string, example: M }
+              color: { type: string, example: Hitam }
+              sku: { type: [string, 'null'], example: KOB-M-HTM }
+              stock: { type: integer, minimum: 0 }
+              price: { $ref: '#/components/schemas/Rupiah', description: '`priceOverride ?? product.price`' }
+        sizes: { type: array, items: { type: string }, example: [M, L, XL, XXL] }
+        colors: { type: array, items: { type: string }, example: [Hitam, Putih] }
+
+    # ---------------- Keranjang ----------------
+    CartItem:
+      type: object
+      required: [variantId, quantity]
+      properties:
+        variantId: { type: string, minLength: 1, maxLength: 50 }
+        quantity: { type: integer, minimum: 1, maximum: 99 }
+
+    CartItems:
+      type: array
+      minItems: 1
+      maxItems: 50
+      description: '`variantId` tidak boleh duplikat (gabungkan jumlahnya).'
+      items: { $ref: '#/components/schemas/CartItem' }
+
+    CartLine:
+      type: object
+      required: [variantId, productId, productName, slug, size, color, imageUrl, unitPrice, weightGram, requestedQuantity, quantity, stock, lineTotal, status]
+      description: Field produk bernilai null jika varian tidak ditemukan (`UNAVAILABLE`).
+      properties:
+        variantId: { type: string }
+        productId: { type: [string, 'null'] }
+        productName: { type: [string, 'null'] }
+        slug: { type: [string, 'null'] }
+        size: { type: [string, 'null'] }
+        color: { type: [string, 'null'] }
+        imageUrl: { type: [string, 'null'] }
+        unitPrice: { $ref: '#/components/schemas/Rupiah' }
+        weightGram: { type: integer, minimum: 0 }
+        requestedQuantity: { type: integer, minimum: 1 }
+        quantity: { type: integer, minimum: 0, description: Jumlah yang bisa dibeli (sudah disesuaikan stok) }
+        stock: { type: integer, minimum: 0 }
+        lineTotal: { $ref: '#/components/schemas/Rupiah' }
+        status: { type: string, enum: [OK, QUANTITY_ADJUSTED, OUT_OF_STOCK, UNAVAILABLE] }
+
+    CartValidation:
+      type: object
+      required: [items, subtotal, totalWeightGram, isValid]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/CartLine' }
+        subtotal: { $ref: '#/components/schemas/Rupiah' }
+        totalWeightGram: { type: integer, minimum: 0 }
+        isValid: { type: boolean }
+
+    # ---------------- Pengiriman ----------------
+    Area:
+      type: object
+      required: [id, name, district, city, province, postalCode]
+      properties:
+        id: { type: string, example: IDNP6IDNC148IDND836 }
+        name: { type: string, example: 'Kebayoran Baru, Jakarta Selatan, DKI Jakarta. 12120' }
+        district: { type: [string, 'null'], example: Kebayoran Baru }
+        city: { type: [string, 'null'], example: Jakarta Selatan }
+        province: { type: [string, 'null'], example: DKI Jakarta }
+        postalCode: { type: [string, 'null'], example: '12120' }
+
+    ShippingOption:
+      type: object
+      required: [courierCode, courierName, serviceCode, serviceName, description, etd, price]
+      properties:
+        courierCode: { type: string, enum: [jne, jnt, sicepat, flat] }
+        courierName: { type: string, example: JNE }
+        serviceCode: { type: string, example: reg }
+        serviceName: { type: string, example: Reguler }
+        description: { type: [string, 'null'] }
+        etd: { type: [string, 'null'], example: 2 - 3 hari }
+        price: { $ref: '#/components/schemas/Rupiah' }
+
+    ShippingQuote:
+      type: object
+      required: [isFallback, totalWeightGram, chargeableWeightGram, options]
+      properties:
+        isFallback: { type: boolean, description: 'true = tarif flat (Biteship gagal / tidak ada kurir aktif)' }
+        totalWeightGram: { type: integer, minimum: 1, example: 1350 }
+        chargeableWeightGram: { type: integer, minimum: 1000, multipleOf: 1000, example: 2000 }
+        options:
+          type: array
+          minItems: 1
+          description: Urut harga termurah
+          items: { $ref: '#/components/schemas/ShippingOption' }
+
+    # ---------------- Pesanan ----------------
+    CreateOrderRequest:
+      type: object
+      required: [customer, shipping, items]
+      properties:
+        customer:
+          type: object
+          required: [name, phone, email]
+          properties:
+            name: { type: string, minLength: 3, maxLength: 100, example: Budi Santoso }
+            phone:
+              type: string
+              maxLength: 25
+              description: 'Setelah normalisasi harus `^08[0-9]{8,12}$` (awalan +62/62 → 0, spasi/tanda hubung dihapus)'
+              example: '081234567890'
+            email: { type: string, format: email, maxLength: 150, example: budi@email.com }
+        shipping:
+          type: object
+          required: [address, areaLabel, courierCode, serviceCode]
+          description: '`areaId` atau `postalCode` wajib diisi salah satu.'
+          properties:
+            address: { type: string, minLength: 10, maxLength: 300, example: 'Jl. Melati No. 10, RT 02/RW 05' }
+            areaId: { type: [string, 'null'], maxLength: 100, description: Area id Biteship (null pada mode isi manual), example: IDNP6IDNC148IDND836 }
+            areaLabel: { type: string, minLength: 3, maxLength: 200, example: 'Kebayoran Baru, Jakarta Selatan, DKI Jakarta. 12120' }
+            postalCode: { type: [string, 'null'], pattern: '^\d{5}$', example: '12120' }
+            city: { type: [string, 'null'], maxLength: 100, example: Jakarta Selatan }
+            courierCode: { type: string, minLength: 1, maxLength: 20, example: jne, description: 'Dari opsi `/shipping/rates` (termasuk `flat`)' }
+            serviceCode: { type: string, minLength: 1, maxLength: 50, example: reg }
+        notes: { type: [string, 'null'], maxLength: 300, example: Tolong dibungkus rapi }
+        items: { $ref: '#/components/schemas/CartItems' }
+
+    CreateOrderResult:
+      type: object
+      required: [orderNumber, accessToken, grandTotal, redirectUrl, expiresAt]
+      properties:
+        orderNumber: { type: string, pattern: '^INV-\d{8}-[A-Z0-9]{5}$', example: INV-20261105-7K2QX }
+        accessToken: { type: string, minLength: 32, maxLength: 32 }
+        grandTotal: { $ref: '#/components/schemas/Rupiah' }
+        redirectUrl: { type: string, format: uri, description: Halaman pembayaran Midtrans Snap }
+        expiresAt: { type: string, format: date-time }
+
+    OrderPublic:
+      type: object
+      required: [orderNumber, status, statusLabel, createdAt, expiresAt, paidAt, customer, shipping, items, subtotal, shippingCost, grandTotal, payment]
+      properties:
+        orderNumber: { type: string }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        statusLabel: { type: string, example: Dikirim }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        paidAt: { type: [string, 'null'], format: date-time }
+        customer:
+          type: object
+          required: [name, phoneMasked]
+          properties:
+            name: { type: string }
+            phoneMasked: { type: string, example: 0812****7890 }
+        shipping:
+          type: object
+          required: [address, areaLabel, courierName, serviceName, etd, isFallback, trackingNumber, trackingCourierCode, trackingCourierName, officialTrackingUrl]
+          properties:
+            address: { type: string }
+            areaLabel: { type: string }
+            courierName: { type: string }
+            serviceName: { type: string }
+            etd: { type: [string, 'null'] }
+            isFallback: { type: boolean }
+            trackingNumber: { type: [string, 'null'] }
+            trackingCourierCode: { type: [string, 'null'] }
+            trackingCourierName: { type: [string, 'null'] }
+            officialTrackingUrl: { type: [string, 'null'] }
+        items:
+          type: array
+          items:
+            type: object
+            required: [productName, size, color, imageUrl, unitPrice, quantity, lineTotal]
+            properties:
+              productName: { type: string }
+              size: { type: string }
+              color: { type: string }
+              imageUrl: { type: [string, 'null'] }
+              unitPrice: { $ref: '#/components/schemas/Rupiah' }
+              quantity: { type: integer, minimum: 1 }
+              lineTotal: { $ref: '#/components/schemas/Rupiah' }
+        subtotal: { $ref: '#/components/schemas/Rupiah' }
+        shippingCost: { $ref: '#/components/schemas/Rupiah' }
+        grandTotal: { $ref: '#/components/schemas/Rupiah' }
+        payment:
+          type: object
+          required: [paymentType, canPay, redirectUrl]
+          properties:
+            paymentType: { type: [string, 'null'], example: qris }
+            canPay: { type: boolean }
+            redirectUrl: { type: [string, 'null'] }
+
+    TrackingInfo:
+      type: object
+      required: [trackingNumber, courierCode, courierName, source, status, history, officialTrackingUrl, fetchedAt]
+      properties:
+        trackingNumber: { type: string, example: JNE1234567890 }
+        courierCode: { type: string, enum: [jne, jnt, sicepat] }
+        courierName: { type: string, example: JNE }
+        source: { type: string, enum: [biteship, unavailable] }
+        status: { type: [string, 'null'], example: delivered }
+        history:
+          type: array
+          description: Terbaru di atas
+          items:
+            type: object
+            required: [note, status, updatedAt]
+            properties:
+              note: { type: string }
+              status: { type: [string, 'null'] }
+              updatedAt: { type: [string, 'null'], format: date-time }
+        officialTrackingUrl: { type: [string, 'null'] }
+        fetchedAt: { type: string, format: date-time }
+
+    MidtransNotification:
+      type: object
+      required: [order_id, status_code, gross_amount, signature_key, transaction_status]
+      additionalProperties: true
+      properties:
+        order_id: { type: string, example: INV-20261105-7K2QX }
+        status_code: { type: [string, number], example: '200' }
+        gross_amount: { type: [string, number], example: '280000.00' }
+        signature_key: { type: string }
+        transaction_status:
+          type: string
+          description: settlement, capture, pending, deny, cancel, failure, expire, refund, partial_refund, chargeback, partial_chargeback
+        fraud_status: { type: [string, 'null'], example: accept }
+        payment_type: { type: [string, 'null'], example: qris }
+        transaction_id: { type: [string, 'null'] }
+
+    # ---------------- Admin ----------------
+    AdminUser:
+      type: object
+      required: [id, email, name]
+      properties:
+        id: { type: string }
+        email: { type: string, format: email }
+        name: { type: string }
+
+    DashboardSummary:
+      type: object
+      required: [range, totalOrders, paidOrders, totalSales, totalGross, toProcess, awaitingPayment, recentOrders]
+      properties:
+        range: { type: string, enum: [today, 7d, 30d, all] }
+        totalOrders: { type: integer, minimum: 0 }
+        paidOrders: { type: integer, minimum: 0 }
+        totalSales: { $ref: '#/components/schemas/Rupiah' }
+        totalGross: { $ref: '#/components/schemas/Rupiah' }
+        toProcess: { type: integer, minimum: 0 }
+        awaitingPayment: { type: integer, minimum: 0 }
+        recentOrders:
+          type: array
+          maxItems: 5
+          items:
+            type: object
+            required: [id, orderNumber, customerName, grandTotal, status, createdAt]
+            properties:
+              id: { type: string }
+              orderNumber: { type: string }
+              customerName: { type: string }
+              grandTotal: { $ref: '#/components/schemas/Rupiah' }
+              status: { $ref: '#/components/schemas/OrderStatus' }
+              createdAt: { type: string, format: date-time }
+
+    CategoryRecord:
+      type: object
+      required: [id, name, slug, sortOrder, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        slug: { type: string }
+        sortOrder: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    AdminCategory:
+      allOf:
+        - $ref: '#/components/schemas/CategoryRecord'
+        - type: object
+          required: [productCount]
+          properties:
+            productCount: { type: integer, minimum: 0 }
+
+    AdminProductListItem:
+      type: object
+      required: [id, name, slug, category, price, weightGram, totalStock, variantCount, imageUrl, isActive, isFeatured, updatedAt]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        slug: { type: string }
+        category:
+          type: object
+          required: [id, name]
+          properties:
+            id: { type: string }
+            name: { type: string }
+        price: { $ref: '#/components/schemas/Rupiah' }
+        weightGram: { type: integer }
+        totalStock: { type: integer }
+        variantCount: { type: integer, minimum: 0 }
+        imageUrl: { type: [string, 'null'] }
+        isActive: { type: boolean }
+        isFeatured: { type: boolean }
+        updatedAt: { type: string, format: date-time }
+
+    AdminVariant:
+      type: object
+      required: [id, productId, size, color, sku, stock, priceOverride, isActive, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        productId: { type: string }
+        size: { type: string }
+        color: { type: string }
+        sku: { type: [string, 'null'] }
+        stock: { type: integer, description: Bisa negatif hanya pada kasus langka pembayaran terlambat untuk pesanan EXPIRED }
+        priceOverride: { type: [integer, 'null'], description: null = pakai harga produk }
+        isActive: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    AdminProductImage:
+      type: object
+      required: [id, productId, url, alt, sortOrder, createdAt]
+      properties:
+        id: { type: string }
+        productId: { type: string }
+        url: { type: string, example: /uploads/products/cmw3abc0123456789.webp }
+        alt: { type: [string, 'null'] }
+        sortOrder: { type: integer, minimum: 0, description: 0 = gambar utama }
+        createdAt: { type: string, format: date-time }
+
+    AdminProductDetail:
+      type: object
+      required: [id, categoryId, name, slug, description, price, weightGram, isFeatured, isActive, createdAt, updatedAt, category, variants, images]
+      properties:
+        id: { type: string }
+        categoryId: { type: string }
+        name: { type: string }
+        slug: { type: string }
+        description: { type: string }
+        price: { $ref: '#/components/schemas/Rupiah' }
+        weightGram: { type: integer }
+        isFeatured: { type: boolean }
+        isActive: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        category:
+          type: object
+          required: [id, name, slug]
+          properties:
+            id: { type: string }
+            name: { type: string }
+            slug: { type: string }
+        variants:
+          type: array
+          description: Semua varian termasuk nonaktif, urut dibuat
+          items: { $ref: '#/components/schemas/AdminVariant' }
+        images:
+          type: array
+          description: Urut `sortOrder`
+          items: { $ref: '#/components/schemas/AdminProductImage' }
+
+    VariantInput:
+      type: object
+      required: [size, color, stock]
+      properties:
+        size: { type: string, minLength: 1, maxLength: 30, example: M }
+        color: { type: string, minLength: 1, maxLength: 30, example: Hitam }
+        sku: { type: [string, 'null'], maxLength: 50, description: 'Opsional, unik global. String kosong = null.', example: KOB-M-HTM }
+        stock: { type: integer, minimum: 0, maximum: 100000, example: 10 }
+        priceOverride: { type: [integer, 'null'], minimum: 1000, maximum: 100000000, description: null = pakai harga produk }
+        isActive: { type: boolean, default: true }
+
+    VariantUpdateRequest:
+      type: object
+      properties:
+        size: { type: string, minLength: 1, maxLength: 30 }
+        color: { type: string, minLength: 1, maxLength: 30 }
+        sku: { type: [string, 'null'], maxLength: 50 }
+        stock: { type: integer, minimum: 0, maximum: 100000 }
+        priceOverride: { type: [integer, 'null'], minimum: 1000, maximum: 100000000 }
+        isActive: { type: boolean }
+
+    ProductCreateRequest:
+      type: object
+      required: [name, categoryId, description, price, weightGram, variants]
+      properties:
+        name: { type: string, minLength: 3, maxLength: 150, example: Kaos Oversize Basic }
+        slug: { $ref: '#/components/schemas/OptionalSlug' }
+        categoryId: { type: string, minLength: 1, maxLength: 50 }
+        description: { type: string, minLength: 1, maxLength: 5000, example: 'Bahan cotton combed 24s, potongan oversize.' }
+        price: { type: integer, minimum: 1000, maximum: 100000000, example: 129000 }
+        weightGram: { type: integer, minimum: 1, maximum: 30000, example: 250 }
+        isFeatured: { type: boolean, default: false }
+        isActive: { type: boolean, default: true }
+        variants:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { $ref: '#/components/schemas/VariantInput' }
+
+    ProductUpdateRequest:
+      type: object
+      properties:
+        name: { type: string, minLength: 3, maxLength: 150 }
+        slug: { $ref: '#/components/schemas/OptionalSlug' }
+        categoryId: { type: string, minLength: 1, maxLength: 50 }
+        description: { type: string, minLength: 1, maxLength: 5000 }
+        price: { type: integer, minimum: 1000, maximum: 100000000 }
+        weightGram: { type: integer, minimum: 1, maximum: 30000 }
+        isFeatured: { type: boolean }
+        isActive: { type: boolean }
+
+    Courier:
+      type: object
+      required: [code, name, isActive, sortOrder]
+      properties:
+        code: { type: string, enum: [jne, jnt, sicepat] }
+        name: { type: string, example: JNE }
+        isActive: { type: boolean }
+        sortOrder: { type: integer }
+
+    ShippingSettings:
+      type: object
+      required: [flatShippingCost, flatShippingEtd]
+      properties:
+        flatShippingCost: { $ref: '#/components/schemas/Rupiah' }
+        flatShippingEtd: { type: string, example: 2-5 hari }
+
+    AdminOrderListItem:
+      type: object
+      required: [id, orderNumber, createdAt, customerName, customerPhone, grandTotal, courierName, courierServiceName, isFallbackShipping, status, trackingNumber]
+      properties:
+        id: { type: string }
+        orderNumber: { type: string }
+        createdAt: { type: string, format: date-time }
+        customerName: { type: string }
+        customerPhone: { type: string, example: '081234567890' }
+        grandTotal: { $ref: '#/components/schemas/Rupiah' }
+        courierName: { type: string }
+        courierServiceName: { type: string }
+        isFallbackShipping: { type: boolean }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        trackingNumber: { type: [string, 'null'] }
+
+    AdminOrderItem:
+      type: object
+      required: [id, orderId, productId, variantId, productName, variantSize, variantColor, sku, imageUrl, unitPrice, weightGram, quantity, lineTotal]
+      description: Snapshot saat checkout (tidak berubah walau produk diedit)
+      properties:
+        id: { type: string }
+        orderId: { type: string }
+        productId: { type: string }
+        variantId: { type: string }
+        productName: { type: string }
+        variantSize: { type: string }
+        variantColor: { type: string }
+        sku: { type: [string, 'null'] }
+        imageUrl: { type: [string, 'null'] }
+        unitPrice: { $ref: '#/components/schemas/Rupiah' }
+        weightGram: { type: integer }
+        quantity: { type: integer, minimum: 1 }
+        lineTotal: { $ref: '#/components/schemas/Rupiah' }
+
+    AdminOrderStatusHistory:
+      type: object
+      required: [id, orderId, fromStatus, toStatus, source, note, createdAt]
+      properties:
+        id: { type: string }
+        orderId: { type: string }
+        fromStatus:
+          oneOf:
+            - $ref: '#/components/schemas/OrderStatus'
+            - type: 'null'
+        toStatus: { $ref: '#/components/schemas/OrderStatus' }
+        source: { $ref: '#/components/schemas/StatusChangeSource' }
+        note: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+
+    AdminOrderDetail:
+      type: object
+      required:
+        - id
+        - orderNumber
+        - accessToken
+        - status
+        - customerName
+        - customerPhone
+        - customerEmail
+        - shippingAddress
+        - destinationAreaId
+        - destinationAreaLabel
+        - destinationPostalCode
+        - notes
+        - courierCode
+        - courierName
+        - courierServiceCode
+        - courierServiceName
+        - shippingEtd
+        - isFallbackShipping
+        - totalWeightGram
+        - chargeableWeightGram
+        - subtotal
+        - shippingCost
+        - grandTotal
+        - snapToken
+        - snapRedirectUrl
+        - paymentType
+        - midtransTransactionId
+        - midtransTransactionStatus
+        - expiresAt
+        - paidAt
+        - trackingNumber
+        - trackingCourierCode
+        - shippedAt
+        - completedAt
+        - cancelledAt
+        - adminNote
+        - createdAt
+        - updatedAt
+        - items
+        - statusHistory
+      properties:
+        id: { type: string }
+        orderNumber: { type: string }
+        accessToken: { type: string, description: 'Token halaman status publik (`/orders/{orderNumber}?token=`)' }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        customerName: { type: string }
+        customerPhone: { type: string }
+        customerEmail: { type: string }
+        shippingAddress: { type: string }
+        destinationAreaId: { type: [string, 'null'] }
+        destinationAreaLabel: { type: string }
+        destinationPostalCode: { type: [string, 'null'] }
+        notes: { type: [string, 'null'] }
+        courierCode: { type: string }
+        courierName: { type: string }
+        courierServiceCode: { type: string }
+        courierServiceName: { type: string }
+        shippingEtd: { type: [string, 'null'] }
+        isFallbackShipping: { type: boolean }
+        totalWeightGram: { type: integer }
+        chargeableWeightGram: { type: integer }
+        subtotal: { $ref: '#/components/schemas/Rupiah' }
+        shippingCost: { $ref: '#/components/schemas/Rupiah' }
+        grandTotal: { $ref: '#/components/schemas/Rupiah' }
+        snapToken: { type: [string, 'null'] }
+        snapRedirectUrl: { type: [string, 'null'] }
+        paymentType: { type: [string, 'null'] }
+        midtransTransactionId: { type: [string, 'null'] }
+        midtransTransactionStatus: { type: [string, 'null'] }
+        expiresAt: { type: string, format: date-time }
+        paidAt: { type: [string, 'null'], format: date-time }
+        trackingNumber: { type: [string, 'null'] }
+        trackingCourierCode: { type: [string, 'null'] }
+        shippedAt: { type: [string, 'null'], format: date-time }
+        completedAt: { type: [string, 'null'], format: date-time }
+        cancelledAt: { type: [string, 'null'], format: date-time }
+        adminNote: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/AdminOrderItem' }
+        statusHistory:
+          type: array
+          description: Urut waktu (terlama di atas)
+          items: { $ref: '#/components/schemas/AdminOrderStatusHistory' }

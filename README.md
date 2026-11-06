@@ -31,6 +31,12 @@ Catatan:
 - `BITESHIP_ORIGIN_AREA_ID` diambil dari hasil `GET /api/v1/shipping/areas?q=<kecamatan gudang>`.
 - Notification URL Midtrans: `https://{DOMAIN}/api/v1/payments/midtrans-webhook`. Untuk uji webhook dari lokal, gunakan tunnel (mis. ngrok) ke port 4000.
 
+### Dokumentasi API
+
+- **Swagger UI:** `http://localhost:4000/api/docs` (aktif di development; di production hanya jika `API_DOCS_ENABLED=true`)
+- **Spesifikasi OpenAPI 3.1:** [backend/docs/openapi.yaml](backend/docs/openapi.yaml) — bisa di-import ke Postman/Insomnia
+- **Panduan API** (konvensi, auth, kode error, alur checkout & webhook, contoh curl): [backend/docs/API.md](backend/docs/API.md)
+
 ### Script
 
 | Script                    | Fungsi                                      |
