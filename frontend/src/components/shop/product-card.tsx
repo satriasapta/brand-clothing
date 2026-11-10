@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Shirt } from "lucide-react";
+import { ArrowUpRight, Shirt } from "lucide-react";
 import { formatRupiah } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ProductSummary } from "@/types/api";
@@ -56,17 +56,29 @@ export function ProductCard({ product, priority }: { product: ProductSummary; pr
         className="aspect-[4/5]"
       />
       <div className="mt-3 pr-2">
-        {!product.inStock ? (
-          <p className="text-[15px] font-medium text-destructive">Habis</p>
-        ) : product.isFeatured ? (
-          <p className="text-[15px] font-medium text-highlight">Unggulan</p>
-        ) : null}
-        <h3 className="text-[15px] leading-snug font-medium">{product.name}</h3>
-        <p className="text-[15px] leading-snug text-muted-foreground">{product.category.name}</p>
-        <p className="mt-2 text-[15px] font-medium">
-          {hasRange && <span className="font-normal text-muted-foreground">Mulai </span>}
-          {formatRupiah(product.price)}
-        </p>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            {!product.inStock ? (
+              <p className="text-[15px] font-medium text-destructive">Habis</p>
+            ) : product.isFeatured ? (
+              <p className="text-[15px] font-medium text-highlight">Unggulan</p>
+            ) : null}
+            <h3 className="text-[15px] leading-snug font-medium">{product.name}</h3>
+            <p className="text-[15px] leading-snug text-muted-foreground">{product.category.name}</p>
+            <p className="mt-2 text-[15px] font-medium">
+              {hasRange && <span className="font-normal text-muted-foreground">Mulai </span>}
+              {formatRupiah(product.price)}
+            </p>
+          </div>
+          {product.inStock && (
+            <span
+              className="mt-1 inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-border text-foreground/60 transition-all group-hover:border-foreground group-hover:bg-foreground group-hover:text-background"
+              aria-hidden
+            >
+              <ArrowUpRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+            </span>
+          )}
+        </div>
       </div>
     </Link>
   );
