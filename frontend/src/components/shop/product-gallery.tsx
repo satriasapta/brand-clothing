@@ -11,7 +11,7 @@ export function ProductGallery({ images, productName }: { images: ProductImage[]
   const [activeIndex, setActiveIndex] = useState(0);
 
   if (images.length === 0) {
-    return <ProductImageBox src={null} alt={productName} className="aspect-[4/5] w-full rounded-lg" />;
+    return <ProductImageBox src={null} alt={productName} className="aspect-[4/5] w-full" />;
   }
 
   const active = images[Math.min(activeIndex, images.length - 1)];
@@ -30,8 +30,8 @@ export function ProductGallery({ images, productName }: { images: ProductImage[]
               aria-label={`Lihat gambar ${index + 1}`}
               aria-current={index === activeIndex}
               className={cn(
-                "relative aspect-square w-16 shrink-0 overflow-hidden rounded-md bg-surface transition",
-                index === activeIndex ? "ring-2 ring-foreground ring-offset-0" : "opacity-80 hover:opacity-100",
+                "relative aspect-[4/5] w-16 shrink-0 overflow-hidden bg-surface transition",
+                index === activeIndex ? "outline outline-1 -outline-offset-1 outline-foreground" : "opacity-70 hover:opacity-100",
               )}
             >
               <Image src={image.url} alt="" fill unoptimized sizes="64px" className="object-cover" />
@@ -47,15 +47,15 @@ export function ProductGallery({ images, productName }: { images: ProductImage[]
           alt={active.alt ?? productName}
           priority
           sizes="(min-width: 1024px) 55vw, 100vw"
-          className="aspect-[4/5] w-full rounded-lg"
+          className="aspect-[4/5] w-full"
         />
         {images.length > 1 && (
-          <div className="absolute right-4 bottom-4 flex gap-2">
+          <div className="absolute right-3 bottom-3 flex gap-px">
             <button
               type="button"
               onClick={() => go(-1)}
               aria-label="Gambar sebelumnya"
-              className="flex size-9 items-center justify-center rounded-full bg-white/90 shadow-sm hover:bg-white"
+              className="flex size-10 items-center justify-center bg-background hover:bg-foreground hover:text-background"
             >
               <ChevronLeft className="size-5" />
             </button>
@@ -63,7 +63,7 @@ export function ProductGallery({ images, productName }: { images: ProductImage[]
               type="button"
               onClick={() => go(1)}
               aria-label="Gambar berikutnya"
-              className="flex size-9 items-center justify-center rounded-full bg-white/90 shadow-sm hover:bg-white"
+              className="flex size-10 items-center justify-center bg-background hover:bg-foreground hover:text-background"
             >
               <ChevronRight className="size-5" />
             </button>

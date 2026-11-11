@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, Clock, Loader2, Package, RefreshCw, Truck, XCircle } from "lucide-react";
+import { Loader2, RefreshCw } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { siteConfig } from "@/config/site";
@@ -18,16 +18,11 @@ import { WhatsAppMessage } from "./whatsapp-button";
 const POLL_INTERVAL_MS = 10_000;
 const POLL_DURATION_MS = 2 * 60_000;
 
-function StatusPanel({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
+function StatusPanel({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="rounded-lg bg-surface p-5 sm:p-6">
-      <div className="flex items-start gap-4">
-        <span className="mt-0.5 shrink-0">{icon}</span>
-        <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-medium">{title}</h2>
-          {children && <div className="mt-2 text-[15px] leading-6 text-foreground/80">{children}</div>}
-        </div>
-      </div>
+    <div className="border-l-2 border-foreground py-1 pl-5">
+      <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+      {children && <div className="mt-2 text-[15px] leading-6 text-foreground/80">{children}</div>}
     </div>
   );
 }
@@ -57,7 +52,7 @@ export function OrderStatusView({ initialOrder, token }: { initialOrder: OrderPu
   const shipping = order.shipping;
 
   return (
-    <div className="grid gap-12 lg:grid-cols-[1fr_400px] lg:gap-16">
+    <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-16">
       <WhatsAppMessage text={siteConfig.whatsapp.orderMessage(order.orderNumber)} />
 
       <div className="space-y-8">
@@ -66,12 +61,12 @@ export function OrderStatusView({ initialOrder, token }: { initialOrder: OrderPu
             <OrderStatusBadge status={order.status} />
             {query.isFetching && <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Memperbarui" />}
           </div>
-          <h1 className="mt-4 text-2xl font-medium sm:text-3xl">Pesanan {order.orderNumber}</h1>
+          <h1 className="heading-display mt-4 text-3xl tabular-nums sm:text-4xl">{order.orderNumber}</h1>
           <p className="mt-1 text-muted-foreground">Dibuat {formatDateWIB(order.createdAt)}</p>
         </div>
 
         {order.status === "PENDING_PAYMENT" && (
-          <StatusPanel icon={<Clock className="size-6 text-amber-600" />} title="Menunggu Pembayaran">
+          <StatusPanel title="Menunggu Pembayaran">
             <p>
               Selesaikan pembayaran sebelum <strong className="font-medium text-foreground">{formatDateWIB(order.expiresAt)}</strong>.
               Status akan diperbarui otomatis setelah pembayaran diterima.
@@ -80,7 +75,7 @@ export function OrderStatusView({ initialOrder, token }: { initialOrder: OrderPu
               {order.payment.canPay && order.payment.redirectUrl && <PayNowButton redirectUrl={order.payment.redirectUrl} />}
               {pollingExpired && (
                 <Button variant="outline" size="xl" onClick={() => void query.refetch()} disabled={query.isFetching}>
-                  <RefreshCw className={query.isFetching ? "animate-spin" : undefined} /> Perbarui Status
+                  <RefreshCw className={query.isFetching ? "animate-spin" : undefined} /> Perbarui status
                 </Button>
               )}
             </div>
@@ -88,7 +83,7 @@ export function OrderStatusView({ initialOrder, token }: { initialOrder: OrderPu
         )}
 
         {(order.status === "PAID" || order.status === "PROCESSING") && (
-          <StatusPanel icon={<Package className="size-6" />} title="Pesanan sedang diproses">
+          <StatusPanel title="Pesanan sedang diproses">
             <p>
               Pembayaran diterima{order.paidAt ? ` pada ${formatDateWIB(order.paidAt)}` : ""}. Pesananmu sedang kami
               siapkan dan nomor resi akan muncul di halaman ini setelah paket dikirim.
@@ -97,28 +92,28 @@ export function OrderStatusView({ initialOrder, token }: { initialOrder: OrderPu
         )}
 
         {order.status === "SHIPPED" && (
-          <StatusPanel icon={<Truck className="size-6" />} title="Pesanan dalam pengiriman">
+          <StatusPanel title="Pesanan dalam pengiriman">
             <p>Paket sudah diserahkan ke kurir. Lacak perjalanan paketmu di bawah ini.</p>
           </StatusPanel>
         )}
 
         {order.status === "COMPLETED" && (
-          <StatusPanel icon={<CheckCircle2 className="size-6 text-success" />} title="Pesanan selesai">
+          <StatusPanel title="Pesanan selesai">
             <p>Terima kasih sudah berbelanja di {siteConfig.name}!</p>
           </StatusPanel>
         )}
 
         {order.status === "EXPIRED" && (
-          <StatusPanel icon={<XCircle className="size-6 text-muted-foreground" />} title="Pesanan kedaluwarsa">
+          <StatusPanel title="Pesanan kedaluwarsa">
             <p>Batas waktu pembayaran telah lewat. Silakan buat pesanan baru jika masih ingin membeli.</p>
             <Button asChild size="lg" className="mt-5">
-              <Link href="/products">Belanja Lagi</Link>
+              <Link href="/products">Belanja lagi</Link>
             </Button>
           </StatusPanel>
         )}
 
         {order.status === "CANCELLED" && (
-          <StatusPanel icon={<XCircle className="size-6 text-destructive" />} title="Pesanan dibatalkan">
+          <StatusPanel title="Pesanan dibatalkan">
             <p>Pesanan ini telah dibatalkan. Hubungi kami jika ada pertanyaan.</p>
           </StatusPanel>
         )}
@@ -135,7 +130,7 @@ export function OrderStatusView({ initialOrder, token }: { initialOrder: OrderPu
 
         <div className="grid gap-8 border-t pt-8 sm:grid-cols-2">
           <div>
-            <h2 className="font-medium">Alamat Pengiriman</h2>
+            <h2 className="label-caps">Alamat pengiriman</h2>
             <div className="mt-3 space-y-1 text-[15px] text-foreground/80">
               <p className="font-medium text-foreground">{order.customer.name}</p>
               <p>{order.customer.phoneMasked}</p>
@@ -144,7 +139,7 @@ export function OrderStatusView({ initialOrder, token }: { initialOrder: OrderPu
             </div>
           </div>
           <div>
-            <h2 className="font-medium">Pengiriman & Pembayaran</h2>
+            <h2 className="label-caps">Pengiriman &amp; pembayaran</h2>
             <dl className="mt-3 space-y-1 text-[15px] text-foreground/80">
               <div>
                 <dt className="sr-only">Kurir</dt>
@@ -163,10 +158,10 @@ export function OrderStatusView({ initialOrder, token }: { initialOrder: OrderPu
         </div>
       </div>
 
-      <aside className="lg:sticky lg:top-32 lg:self-start" aria-label="Rincian pesanan">
-        <h2 className="text-2xl font-medium">Rincian Pesanan</h2>
+      <aside className="bg-surface p-5 sm:p-6 lg:sticky lg:top-24 lg:self-start" aria-label="Rincian pesanan">
+        <h2 className="text-lg font-semibold tracking-tight">Rincian pesanan</h2>
         <OrderSummary
-          className="mt-6"
+          className="mt-5"
           lines={order.items.map((item, index) => ({
             key: `${item.productName}-${index}`,
             name: item.productName,

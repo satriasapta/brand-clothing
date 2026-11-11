@@ -2,11 +2,12 @@
 
 import Form from "next/form";
 import Link from "next/link";
-import { Menu, Search, ShoppingBag } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { Menu, Search, ShoppingBag, User } from "lucide-react";
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { siteConfig } from "@/config/site";
+import { useCustomer } from "@/lib/account";
 import { buildCatalogHref } from "@/lib/catalog";
 import { cn } from "@/lib/utils";
 import { selectCartCount, useCartHydrated, useCartStore } from "@/store/cart-store";
@@ -14,178 +15,174 @@ import type { Category } from "@/types/api";
 
 const MAX_NAV_CATEGORIES = 4;
 
-function SearchForm({ className, autoFocus, onSubmit }: { className?: string; autoFocus?: boolean; onSubmit?: () => void }) {
+const HELP_LINKS = [
+  { href: "/orders/lookup", label: "Cek pesanan" },
+  { href: "/contact", label: "Bantuan" },
+];
+
+/** Bar tipis di atas header; ikut tergulung (hanya header utama yang menempel). */
+export function AnnouncementBar() {
   return (
-    <Form action="/products" className={cn("relative", className)} onSubmit={onSubmit} role="search">
-      <Search className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2" aria-hidden />
+    <div className="bg-foreground text-background">
+      <div className="container-shop flex h-8 items-center justify-center gap-6 text-xs sm:justify-between">
+        <p className="truncate">{siteConfig.announcement}</p>
+        <nav aria-label="Bantuan" className="hidden shrink-0 items-center gap-5 sm:flex">
+          {HELP_LINKS.map((link) => (
+            <Link key={link.href} href={link.href} className="opacity-80 hover:opacity-100">
+              {link.label}
+            </Link>
+          ))}
+        </nav>
+      </div>
+    </div>
+  );
+}
+
+function SearchForm({ onSubmit }: { onSubmit?: () => void }) {
+  return (
+    <Form action="/products" onSubmit={onSubmit} role="search" className="flex items-end gap-4 border-b border-foreground">
       <input
         type="search"
         name="search"
-        placeholder="Cari produk"
+        placeholder="Cari kaos, kemeja, warna…"
         aria-label="Cari produk"
-        autoFocus={autoFocus}
+        autoFocus
         maxLength={100}
-        className="h-10 w-full rounded-full bg-surface pr-4 pl-11 text-[15px] outline-none placeholder:text-muted-foreground hover:bg-[#e5e5e5] focus:bg-[#e5e5e5]"
+        className="h-12 min-w-0 flex-1 bg-transparent text-xl outline-none placeholder:text-muted-foreground sm:h-14 sm:text-2xl"
       />
+      <button type="submit" className="h-12 shrink-0 text-sm font-medium sm:h-14">
+        Cari
+      </button>
     </Form>
   );
 }
 
-function CartLink() {
+function useCartCount(): number {
   const hydrated = useCartHydrated();
   const count = useCartStore(selectCartCount);
-  const visibleCount = hydrated ? count : 0;
-
-  return (
-    <Link
-      href="/cart"
-      aria-label={visibleCount > 0 ? `Keranjang, ${visibleCount} barang` : "Keranjang"}
-      className="relative inline-flex size-10 items-center justify-center rounded-full hover:bg-surface"
-    >
-      <ShoppingBag className="size-6" strokeWidth={1.6} />
-      {visibleCount > 0 && (
-        <span className="absolute inset-0 flex items-center justify-center pt-1.5 text-[10px] font-semibold">
-          {visibleCount > 99 ? "99+" : visibleCount}
-        </span>
-      )}
-    </Link>
-  );
+  return hydrated ? count : 0;
 }
 
+const iconButton = "inline-flex size-10 items-center justify-center lg:hidden";
+const textLink = "hidden text-sm hover:underline hover:underline-offset-[5px] lg:inline";
+
 export function Header({ categories }: { categories: Category[] }) {
+  const pathname = usePathname();
+  const { customer } = useCustomer();
+  const cartCount = useCartCount();
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
 
   const navLinks = [
-    { href: buildCatalogHref({}), label: "Semua Produk" },
+    { href: buildCatalogHref({}), label: "Semua produk" },
     ...categories.slice(0, MAX_NAV_CATEGORIES).map((category) => ({
       href: buildCatalogHref({ category: category.slug }),
       label: category.name,
     })),
-    { href: buildCatalogHref({ featured: true }), label: "Unggulan" },
+    { href: buildCatalogHref({ featured: true }), label: "Pilihan toko" },
   ];
 
-  const helpLinks = [
-    { href: "/orders/lookup", label: "Cek Pesanan" },
-    { href: "/contact", label: "Bantuan" },
-    { href: "/about", label: "Tentang Kami" },
-  ];
+  const accountHref = customer ? "/account" : "/login";
+  const accountLabel = customer ? customer.name.split(" ")[0] : "Masuk";
+  const cartLabel = cartCount > 0 ? `Keranjang, ${cartCount} barang` : "Keranjang";
 
   return (
-    <header className="sticky top-0 z-40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85">
-      <div className="hidden bg-surface sm:block">
-        <div className="container-shop flex h-9 items-center justify-between gap-4 text-xs">
-          <p className="truncate text-muted-foreground">{siteConfig.announcement}</p>
-          <nav aria-label="Bantuan" className="flex shrink-0 items-center font-medium">
-            {helpLinks.map((link, index) => (
-              <span key={link.href} className="flex items-center">
-                {index > 0 && <span className="mx-3 h-3 w-px bg-foreground/30" aria-hidden />}
-                <Link href={link.href} className="hover:text-muted-foreground">
-                  {link.label}
-                </Link>
-              </span>
-            ))}
-          </nav>
+    <header className="sticky top-0 z-40 border-b bg-background">
+      <div className="container-shop grid h-14 grid-cols-[1fr_auto_1fr] items-center gap-4 lg:flex lg:h-16 lg:gap-10">
+        {/* HP: tombol menu di kiri */}
+        <div className="flex lg:hidden">
+          <button type="button" className={cn(iconButton, "-ml-2")} aria-label="Buka menu" onClick={() => setMenuOpen(true)}>
+            <Menu className="size-[22px]" strokeWidth={1.5} />
+          </button>
         </div>
-      </div>
 
-      <div className="border-b border-border/70">
-        <div className="container-shop flex h-16 items-center gap-6">
-          <Link href="/" className="font-display text-[26px] leading-none uppercase tracking-tight" aria-label={`${siteConfig.name} — Beranda`}>
-            {siteConfig.name}
+        <Link href="/" className="wordmark text-lg lg:text-xl" aria-label={`${siteConfig.name} — Beranda`}>
+          {siteConfig.name}
+        </Link>
+
+        <nav aria-label="Kategori" className="hidden items-center gap-7 lg:flex">
+          {navLinks.map((link) => (
+            <Link key={link.href} href={link.href} className="text-sm hover:underline hover:underline-offset-[5px]">
+              {link.label}
+            </Link>
+          ))}
+        </nav>
+
+        <div className="flex items-center justify-end lg:ml-auto lg:gap-7">
+          <button type="button" className={textLink} onClick={() => setSearchOpen(true)}>
+            Cari
+          </button>
+          <button type="button" className={iconButton} aria-label="Cari produk" onClick={() => setSearchOpen(true)}>
+            <Search className="size-[22px]" strokeWidth={1.5} />
+          </button>
+
+          <Link href={accountHref} className={textLink} aria-current={pathname.startsWith("/account") ? "page" : undefined}>
+            {accountLabel}
+          </Link>
+          <Link href={accountHref} className={cn(iconButton, "max-sm:hidden")} aria-label={customer ? "Akun saya" : "Masuk"}>
+            <User className="size-[22px]" strokeWidth={1.5} />
           </Link>
 
-          <nav aria-label="Kategori" className="mx-auto hidden items-center gap-7 lg:flex">
-            {navLinks.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                className="border-b-2 border-transparent py-5 text-[15px] font-medium transition-colors hover:border-foreground"
-              >
-                {link.label}
-              </Link>
-            ))}
-          </nav>
-
-          <div className="ml-auto flex items-center gap-1 lg:ml-0">
-            <SearchForm className="mr-2 hidden w-44 md:block xl:w-52" />
-            <Button
-              variant="ghost"
-              size="icon-lg"
-              className="md:hidden"
-              aria-label="Cari produk"
-              onClick={() => setSearchOpen(true)}
-            >
-              <Search className="size-6" strokeWidth={1.6} />
-            </Button>
-            <CartLink />
-            <Button
-              variant="ghost"
-              size="icon-lg"
-              className="lg:hidden"
-              aria-label="Buka menu"
-              onClick={() => setMenuOpen(true)}
-            >
-              <Menu className="size-6" strokeWidth={1.6} />
-            </Button>
-          </div>
+          <Link href="/cart" className={textLink} aria-label={cartLabel}>
+            Keranjang <span className="tabular-nums">({cartCount})</span>
+          </Link>
+          <Link href="/cart" className={cn(iconButton, "relative -mr-2")} aria-label={cartLabel}>
+            <ShoppingBag className="size-[22px]" strokeWidth={1.5} />
+            {cartCount > 0 && (
+              <span className="absolute top-1 right-0.5 flex h-4 min-w-4 items-center justify-center bg-foreground px-1 text-[10px] font-semibold text-background tabular-nums">
+                {cartCount > 99 ? "99+" : cartCount}
+              </span>
+            )}
+          </Link>
         </div>
       </div>
 
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-        <SheetContent side="right" className="w-full max-w-sm gap-0 p-0">
-          <SheetHeader className="px-6 pt-6">
-            <SheetTitle className="font-display text-2xl uppercase">{siteConfig.name}</SheetTitle>
+        <SheetContent side="left" className="w-full max-w-sm gap-0 overflow-y-auto p-0">
+          <SheetHeader className="border-b px-5 py-4">
+            <SheetTitle className="wordmark text-lg">{siteConfig.name}</SheetTitle>
             <SheetDescription className="sr-only">Navigasi toko</SheetDescription>
           </SheetHeader>
-          <nav className="flex flex-col px-6 pt-6" aria-label="Menu utama">
+          <nav className="flex flex-col px-5 pt-3" aria-label="Menu utama">
             {navLinks.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
                 onClick={() => setMenuOpen(false)}
-                className="py-2.5 text-2xl font-medium"
+                className="border-b py-4 text-xl font-medium tracking-tight"
               >
                 {link.label}
               </Link>
             ))}
           </nav>
-          <div className="mt-8 flex flex-col gap-1 border-t px-6 pt-6">
-            {helpLinks.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                onClick={() => setMenuOpen(false)}
-                className="py-2 font-medium text-muted-foreground hover:text-foreground"
-              >
+          <div className="flex flex-col px-5 pt-6 pb-8 text-[15px]">
+            <Link href={accountHref} onClick={() => setMenuOpen(false)} className="py-2">
+              {customer ? `Akun saya (${accountLabel})` : "Masuk / Buat akun"}
+            </Link>
+            {HELP_LINKS.map((link) => (
+              <Link key={link.href} href={link.href} onClick={() => setMenuOpen(false)} className="py-2">
                 {link.label}
               </Link>
             ))}
-            <Link
-              href="/return-policy"
-              onClick={() => setMenuOpen(false)}
-              className="py-2 font-medium text-muted-foreground hover:text-foreground"
-            >
-              Kebijakan Pengembalian
+            <Link href="/return-policy" onClick={() => setMenuOpen(false)} className="py-2">
+              Kebijakan pengembalian
             </Link>
-          </div>
-          <div className="mt-auto px-6 pb-8">
-            <Button asChild size="lg" className="w-full">
-              <Link href="/cart" onClick={() => setMenuOpen(false)}>
-                <ShoppingBag /> Keranjang
-              </Link>
-            </Button>
+            <Link href="/about" onClick={() => setMenuOpen(false)} className="py-2">
+              Tentang kami
+            </Link>
           </div>
         </SheetContent>
       </Sheet>
 
       <Sheet open={searchOpen} onOpenChange={setSearchOpen}>
-        <SheetContent side="top" className="px-4 pt-6 pb-8">
-          <SheetHeader className="p-0 pr-10">
-            <SheetTitle>Cari Produk</SheetTitle>
-            <SheetDescription className="sr-only">Ketik nama produk lalu tekan enter</SheetDescription>
+        <SheetContent side="top" className="gap-0 p-0">
+          <SheetHeader className="sr-only">
+            <SheetTitle>Cari produk</SheetTitle>
+            <SheetDescription>Ketik nama produk lalu tekan enter</SheetDescription>
           </SheetHeader>
-          <SearchForm autoFocus onSubmit={() => setSearchOpen(false)} />
+          <div className="container-shop pt-12 pb-10 sm:pt-14 sm:pb-12">
+            <SearchForm onSubmit={() => setSearchOpen(false)} />
+          </div>
         </SheetContent>
       </Sheet>
     </header>

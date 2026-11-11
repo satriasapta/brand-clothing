@@ -1,6 +1,6 @@
 "use client";
 
-import { Info, Loader2, Truck } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { formatRupiah, formatWeight } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -29,25 +29,24 @@ export function ShippingOptions({
 }) {
   if (waitingForDestination) {
     return (
-      <div className="flex items-center gap-3 rounded-lg bg-surface px-4 py-5 text-[15px] text-muted-foreground">
-        <Truck className="size-5 shrink-0" />
-        Pilih kecamatan tujuan untuk melihat ongkos kirim.
-      </div>
+      <p className="text-[15px] text-muted-foreground">
+        Pilihan kurir dan ongkos kirim muncul setelah alamat tujuan diisi.
+      </p>
     );
   }
 
   if (isLoading && !quote) {
     return (
-      <div className="flex items-center gap-3 rounded-lg bg-surface px-4 py-5 text-[15px] text-muted-foreground">
-        <Loader2 className="size-5 shrink-0 animate-spin" />
+      <p className="flex items-center gap-3 text-[15px] text-muted-foreground">
+        <Loader2 className="size-4 shrink-0 animate-spin" />
         Menghitung ongkos kirim…
-      </div>
+      </p>
     );
   }
 
   if (errorMessage) {
     return (
-      <div className="rounded-lg border border-destructive/40 px-4 py-4 text-sm text-destructive" role="alert">
+      <div className="border-l-2 border-destructive pl-3 text-sm text-destructive" role="alert">
         {errorMessage}
       </div>
     );
@@ -58,10 +57,7 @@ export function ShippingOptions({
   return (
     <div className={cn("space-y-3", isLoading && "opacity-60")}>
       {quote.isFallback && (
-        <p className="flex items-start gap-2 text-sm text-muted-foreground">
-          <Info className="mt-0.5 size-4 shrink-0" />
-          Kurir akan dipilihkan oleh toko.
-        </p>
+        <p className="text-sm text-muted-foreground">Kurir akan dipilihkan oleh toko.</p>
       )}
       <RadioGroup
         value={value}
@@ -70,7 +66,7 @@ export function ShippingOptions({
           if (option) onChange(option);
         }}
         aria-invalid={invalid || undefined}
-        className="gap-3"
+        className="gap-0 -space-y-px"
       >
         {quote.options.map((option) => {
           const key = shippingOptionKey(option);
@@ -80,8 +76,8 @@ export function ShippingOptions({
               key={key}
               htmlFor={`ship-${key}`}
               className={cn(
-                "flex cursor-pointer items-center gap-4 rounded-lg border px-4 py-4 transition-colors",
-                selected ? "border-foreground ring-1 ring-foreground" : "hover:border-foreground/50",
+                "flex cursor-pointer items-center gap-4 border px-4 py-4 transition-colors",
+                selected ? "relative z-10 border-foreground" : "hover:border-foreground/40",
                 invalid && !value && "border-destructive",
               )}
             >
@@ -94,7 +90,7 @@ export function ShippingOptions({
                   {option.etd ? `Estimasi ${option.etd}` : (option.description ?? "Estimasi tidak tersedia")}
                 </p>
               </div>
-              <p className="font-medium whitespace-nowrap">{formatRupiah(option.price)}</p>
+              <p className="font-medium whitespace-nowrap tabular-nums">{formatRupiah(option.price)}</p>
             </label>
           );
         })}

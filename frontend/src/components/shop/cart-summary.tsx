@@ -19,20 +19,20 @@ export function CartSummary({
   blockedReason?: string | null;
 }) {
   return (
-    <aside className="lg:sticky lg:top-32 lg:self-start" aria-label="Ringkasan belanja">
-      <h2 className="text-2xl font-medium">Ringkasan</h2>
-      <dl className="mt-6 space-y-3 text-[15px]">
+    <aside className="bg-surface p-5 sm:p-6 lg:sticky lg:top-24 lg:self-start" aria-label="Ringkasan belanja">
+      <h2 className="text-lg font-semibold tracking-tight">Ringkasan</h2>
+      <dl className="mt-5 space-y-3 text-[15px]">
         <div className="flex justify-between gap-4">
           <dt>Subtotal ({itemCount} barang)</dt>
-          <dd>{subtotal === null ? "—" : formatRupiah(subtotal)}</dd>
+          <dd className="tabular-nums">{subtotal === null ? "—" : formatRupiah(subtotal)}</dd>
         </div>
         <div className="flex justify-between gap-4">
-          <dt>Estimasi ongkos kirim</dt>
+          <dt>Ongkos kirim</dt>
           <dd className="text-muted-foreground">Dihitung saat checkout</dd>
         </div>
-        <div className="flex justify-between gap-4 border-y py-4 font-medium">
+        <div className="flex justify-between gap-4 border-t border-foreground/20 pt-4 font-semibold">
           <dt>Total</dt>
-          <dd>{subtotal === null ? "—" : formatRupiah(subtotal)}</dd>
+          <dd className="tabular-nums">{subtotal === null ? "—" : formatRupiah(subtotal)}</dd>
         </div>
       </dl>
 
@@ -54,8 +54,8 @@ export function CartSummary({
           </Button>
         )}
       </div>
-      <p className="mt-4 text-center text-xs text-muted-foreground">
-        Harga & stok selalu diperiksa ulang sebelum pembayaran.
+      <p className="mt-4 text-xs leading-5 text-muted-foreground">
+        Harga dan stok diperiksa ulang sebelum pembayaran.
       </p>
     </aside>
   );

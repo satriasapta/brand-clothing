@@ -3,46 +3,42 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { Loader2, Lock } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { useForm, useWatch, type FieldPath } from "react-hook-form";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Loader2 } from "lucide-react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { FormProvider, useForm, useWatch, type FieldPath } from "react-hook-form";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { accountKeys, useCustomer } from "@/lib/account";
 import { ApiError, api, getErrorMessage } from "@/lib/api-client";
+import { cn } from "@/lib/utils";
 import {
   checkoutSchema,
+  emptyAddressFields,
   isValidPostalCode,
-  normalizePhone,
+  toAddressPayload,
   type CheckoutValues,
 } from "@/lib/validators";
 import { toCartPayload, useCartStore } from "@/store/cart-store";
-import type { Area, CreateOrderPayload, CreateOrderResult, ShippingQuote } from "@/types/api";
-import { AreaAutocomplete } from "./area-autocomplete";
+import type {
+  CreateOrderPayload,
+  CreateOrderResult,
+  SavedAddress,
+  SavedAddressPayload,
+  ShippingQuote,
+} from "@/types/api";
+import { AddressFields, AddressSummary, inputClass } from "./address-fields";
 import { useCartValidation } from "./cart-view";
 import { OrderSummary } from "./order-summary";
 import { ShippingOptions, shippingOptionKey } from "./shipping-options";
 
-const defaultValues: CheckoutValues = {
-  name: "",
-  phone: "",
-  email: "",
-  address: "",
-  notes: "",
-  manualMode: false,
-  areaId: "",
-  areaLabel: "",
-  areaCity: "",
-  areaPostalCode: "",
-  district: "",
-  city: "",
-  province: "",
-  postalCode: "",
-};
+/** Nilai pilihan "kirim ke alamat lain" di daftar alamat tersimpan. */
+const NEW_ADDRESS = "new";
 
 /** Path error dari API (customer.phone, shipping.address, …) → nama field form. */
 const API_FIELD_MAP: Record<string, FieldPath<CheckoutValues>> = {
@@ -55,51 +51,135 @@ const API_FIELD_MAP: Record<string, FieldPath<CheckoutValues>> = {
   notes: "notes",
 };
 
-const inputClass = "h-12 px-4 text-[15px]";
+type Recipient = CreateOrderPayload["customer"];
+type Destination = Omit<CreateOrderPayload["shipping"], "courierCode" | "serviceCode">;
 
-function Section({ title, step, children }: { title: string; step: number; children: ReactNode }) {
+function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
   return (
-    <section className="border-b pb-10">
-      <h2 className="flex items-center gap-3 text-xl font-medium">
-        <span className="flex size-7 items-center justify-center rounded-full bg-foreground text-sm text-background">
-          {step}
-        </span>
-        {title}
-      </h2>
+    <section className="border-t border-foreground pt-5">
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+        {aside && <div className="text-sm">{aside}</div>}
+      </div>
       <div className="mt-6 space-y-5">{children}</div>
     </section>
   );
 }
 
+function SavedAddressPicker({
+  addresses,
+  value,
+  onChange,
+}: {
+  addresses: SavedAddress[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const optionClass = (selected: boolean) =>
+    cn(
+      "flex cursor-pointer items-start gap-4 border px-4 py-4 transition-colors",
+      selected ? "border-foreground" : "hover:border-foreground/40",
+    );
+
+  return (
+    <RadioGroup value={value} onValueChange={onChange} aria-label="Alamat pengiriman" className="gap-0 -space-y-px">
+      {addresses.map((address) => {
+        const selected = value === address.id;
+        return (
+          <label key={address.id} htmlFor={`addr-${address.id}`} className={cn(optionClass(selected), selected && "relative z-10")}>
+            <RadioGroupItem id={`addr-${address.id}`} value={address.id} className="mt-1" />
+            <div className="min-w-0 flex-1">
+              {(address.label || address.isDefault) && (
+                <p className="label-caps mb-1">
+                  {[address.label, address.isDefault ? "Alamat utama" : null].filter(Boolean).join(" · ")}
+                </p>
+              )}
+              <AddressSummary address={address} />
+            </div>
+          </label>
+        );
+      })}
+      <label htmlFor="addr-new" className={cn(optionClass(value === NEW_ADDRESS), "items-center", value === NEW_ADDRESS && "relative z-10")}>
+        <RadioGroupItem id="addr-new" value={NEW_ADDRESS} />
+        <span className="text-[15px] font-medium">Kirim ke alamat lain</span>
+      </label>
+    </RadioGroup>
+  );
+}
+
 export function CheckoutForm() {
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const { customer } = useCustomer();
   const { hydrated, items, query: cartQuery, isStale } = useCartValidation();
   const clearCart = useCartStore((state) => state.clear);
 
-  const [selectedArea, setSelectedArea] = useState<Area | null>(null);
+  const [addressChoice, setAddressChoice] = useState<string | null>(null);
   const [selectedKey, setSelectedKey] = useState("");
   const [shippingTouched, setShippingTouched] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
 
   const form = useForm<CheckoutValues>({
     resolver: zodResolver(checkoutSchema),
-    defaultValues,
+    defaultValues: {
+      ...emptyAddressFields,
+      name: customer?.name ?? "",
+      phone: customer?.phone ?? "",
+      email: customer?.email ?? "",
+      notes: "",
+      saveAddress: true,
+    },
     mode: "onTouched",
   });
-  const { register, control, setValue, setError, formState } = form;
+  const { register, control, setValue, setError, getValues, formState } = form;
   const manualMode = useWatch({ control, name: "manualMode" });
   const manualPostalCode = useWatch({ control, name: "postalCode" });
+  const areaId = useWatch({ control, name: "areaId" });
+
+  // Sesi baru diketahui setelah form terpasang (jarang) → isi field yang masih kosong.
+  useEffect(() => {
+    if (!customer) return;
+    const values = getValues();
+    if (!values.email) setValue("email", customer.email);
+    if (!values.name) setValue("name", customer.name);
+    if (!values.phone && customer.phone) setValue("phone", customer.phone);
+  }, [customer, getValues, setValue]);
+
+  // ---------------- Alamat tersimpan ----------------
+  const addressesQuery = useQuery({
+    queryKey: accountKeys.addresses,
+    queryFn: ({ signal }) => api.get<SavedAddress[]>("/account/addresses", { signal }),
+    enabled: customer !== null,
+  });
+  const addresses = useMemo(
+    () => (customer ? (addressesQuery.data ?? []) : []),
+    [customer, addressesQuery.data],
+  );
+  const addressesLoading = customer !== null && addressesQuery.isPending;
+
+  // Pilihan pembeli jika masih ada; selain itu alamat utama (urutan pertama dari server).
+  const choiceIsValid =
+    addressChoice === NEW_ADDRESS || addresses.some((address) => address.id === addressChoice);
+  const effectiveChoice = choiceIsValid && addressChoice ? addressChoice : (addresses[0]?.id ?? NEW_ADDRESS);
+  const savedAddress = addresses.find((address) => address.id === effectiveChoice) ?? null;
 
   // ---------------- Ongkir ----------------
   const payload = useMemo(() => toCartPayload(items), [items]);
   const destination = useMemo(() => {
+    if (addressesLoading) return null;
+    if (savedAddress) {
+      if (savedAddress.areaId) return { destinationAreaId: savedAddress.areaId, destinationPostalCode: null };
+      return savedAddress.postalCode
+        ? { destinationAreaId: null, destinationPostalCode: savedAddress.postalCode }
+        : null;
+    }
     if (manualMode) {
       return isValidPostalCode(manualPostalCode)
         ? { destinationAreaId: null, destinationPostalCode: manualPostalCode.trim() }
         : null;
     }
-    return selectedArea ? { destinationAreaId: selectedArea.id, destinationPostalCode: null } : null;
-  }, [manualMode, manualPostalCode, selectedArea]);
+    return areaId ? { destinationAreaId: areaId, destinationPostalCode: null } : null;
+  }, [addressesLoading, savedAddress, manualMode, manualPostalCode, areaId]);
 
   const ratesQuery = useQuery({
     queryKey: ["shipping-rates", destination, payload],
@@ -129,28 +209,28 @@ export function CheckoutForm() {
     }
   }, [cartQuery.data, cartQuery.isFetching, isStale, redirecting, router]);
 
-  const handleAreaUnavailable = useCallback(() => {
-    setValue("manualMode", true);
-    toast.info("Pencarian kecamatan sedang tidak tersedia", {
-      id: "area-unavailable",
-      description: "Silakan isi kecamatan, kota, provinsi, dan kode pos secara manual.",
-    });
-  }, [setValue]);
-
-  function handleAreaSelect(area: Area) {
-    setSelectedArea(area);
-    setValue("areaId", area.id, { shouldValidate: true });
-    setValue("areaLabel", area.name);
-    setValue("areaCity", area.city ?? "");
-    setValue("areaPostalCode", area.postalCode ?? "");
-  }
-
   // ---------------- Submit ----------------
   const mutation = useMutation({
-    mutationFn: (body: CreateOrderPayload) => api.post<CreateOrderResult>("/orders", body),
+    mutationFn: async ({
+      order,
+      addressToSave,
+    }: {
+      order: CreateOrderPayload;
+      addressToSave: SavedAddressPayload | null;
+    }) => {
+      if (addressToSave) {
+        // Gagal menyimpan alamat tidak boleh menggagalkan pesanan (server juga menolak duplikat).
+        await api
+          .post<SavedAddress>("/account/addresses", addressToSave)
+          .then(() => queryClient.invalidateQueries({ queryKey: accountKeys.addresses }))
+          .catch(() => undefined);
+      }
+      return api.post<CreateOrderResult>("/orders", order);
+    },
     onSuccess: (result) => {
       setRedirecting(true);
       clearCart();
+      void queryClient.invalidateQueries({ queryKey: ["account", "orders"] });
       window.location.href = result.redirectUrl;
     },
     onError: (error) => {
@@ -183,7 +263,12 @@ export function CheckoutForm() {
     },
   });
 
-  function onSubmit(values: CheckoutValues) {
+  function placeOrder(
+    recipient: Recipient,
+    shipTo: Destination,
+    notes: string,
+    addressToSave: SavedAddressPayload | null,
+  ) {
     if (!cartQuery.data?.isValid) {
       toast.error("Keranjang sedang diperiksa, coba lagi sebentar.");
       return;
@@ -193,33 +278,62 @@ export function CheckoutForm() {
       toast.error("Pilih jasa pengiriman terlebih dahulu.");
       return;
     }
-
-    const areaLabel = values.manualMode
-      ? `${values.district}, ${values.city}, ${values.province}. ${values.postalCode}`
-      : values.areaLabel;
-
     mutation.mutate({
-      customer: { name: values.name, phone: normalizePhone(values.phone), email: values.email },
-      shipping: {
-        address: values.address,
-        areaId: values.manualMode ? null : values.areaId,
-        areaLabel,
-        postalCode: values.manualMode ? values.postalCode : values.areaPostalCode || null,
-        city: values.manualMode ? values.city : values.areaCity || null,
-        courierCode: selectedOption.courierCode,
-        serviceCode: selectedOption.serviceCode,
+      order: {
+        customer: recipient,
+        shipping: {
+          ...shipTo,
+          courierCode: selectedOption.courierCode,
+          serviceCode: selectedOption.serviceCode,
+        },
+        notes: notes || null,
+        items: payload,
       },
-      notes: values.notes || null,
-      items: payload,
+      addressToSave,
     });
+  }
+
+  /** Alamat baru (tamu, atau pembeli login yang memilih "alamat lain"). */
+  function submitNewAddress(values: CheckoutValues) {
+    const { recipientName, phone, ...shipTo } = toAddressPayload(values);
+    placeOrder(
+      { name: recipientName, phone, email: values.email },
+      shipTo,
+      values.notes,
+      customer && values.saveAddress ? { label: null, recipientName, phone, ...shipTo } : null,
+    );
+  }
+
+  /** Alamat tersimpan: field alamat tidak dipakai, jadi validasi form dilewati. */
+  function submitSavedAddress(event: FormEvent) {
+    event.preventDefault();
+    if (!savedAddress || !customer) return;
+
+    const notes = getValues("notes").trim();
+    if (notes.length > 300) {
+      setError("notes", { message: "Catatan maksimal 300 karakter" });
+      return;
+    }
+    placeOrder(
+      { name: savedAddress.recipientName, phone: savedAddress.phone, email: customer.email },
+      {
+        address: savedAddress.address,
+        areaId: savedAddress.areaId,
+        areaLabel: savedAddress.areaLabel,
+        postalCode: savedAddress.postalCode,
+        city: savedAddress.city,
+      },
+      notes,
+      null,
+    );
   }
 
   // ---------------- Render ----------------
   if (redirecting) {
     return (
-      <div className="flex flex-col items-center py-24 text-center">
-        <Loader2 className="size-8 animate-spin" />
-        <p className="mt-4 text-lg font-medium">Mengalihkan ke halaman pembayaran…</p>
+      <div className="py-24">
+        <Loader2 className="size-6 animate-spin" />
+        <p className="mt-5 text-xl font-semibold tracking-tight">Mengalihkan ke halaman pembayaran…</p>
         <p className="mt-1 text-muted-foreground">Jangan tutup halaman ini.</p>
       </div>
     );
@@ -234,17 +348,18 @@ export function CheckoutForm() {
           <Skeleton className="h-12 w-full" />
           <Skeleton className="h-12 w-full" />
         </div>
-        <Skeleton className="h-80 rounded-lg" />
+        <Skeleton className="h-80" />
       </div>
     );
   }
 
   if (items.length === 0) {
     return (
-      <div className="flex flex-col items-center py-16 text-center">
-        <p className="text-xl font-medium">Keranjangmu kosong.</p>
+      <div className="border-t border-foreground py-10">
+        <p className="text-xl font-semibold tracking-tight">Belum ada yang bisa di-checkout.</p>
+        <p className="mt-1 text-muted-foreground">Keranjangmu masih kosong.</p>
         <Button asChild size="lg" className="mt-6">
-          <Link href="/products">Mulai Belanja</Link>
+          <Link href="/products">Lihat produk</Link>
         </Button>
       </div>
     );
@@ -253,179 +368,153 @@ export function CheckoutForm() {
   const errors = formState.errors;
   const subtotal = cartQuery.data?.subtotal ?? items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
   const shippingCost = selectedOption?.price ?? null;
-  const isBusy = mutation.isPending || cartQuery.isFetching || isStale;
+  const isBusy = mutation.isPending || cartQuery.isFetching || isStale || addressesLoading;
 
   return (
-    <div className="grid gap-12 lg:grid-cols-[1fr_400px] lg:gap-16">
-      <form id="checkout-form" noValidate onSubmit={form.handleSubmit(onSubmit)} className="space-y-10">
-        <Section step={1} title="Informasi Penerima">
-          <Field data-invalid={!!errors.name}>
-            <FieldLabel htmlFor="name">Nama lengkap</FieldLabel>
-            <Input id="name" autoComplete="name" className={inputClass} aria-invalid={!!errors.name} {...register("name")} />
-            <FieldError errors={[errors.name]} />
-          </Field>
-          <div className="grid gap-5 sm:grid-cols-2">
-            <Field data-invalid={!!errors.phone}>
-              <FieldLabel htmlFor="phone">Nomor HP (WhatsApp)</FieldLabel>
-              <Input
-                id="phone"
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
-                placeholder="08xxxxxxxxxx"
-                className={inputClass}
-                aria-invalid={!!errors.phone}
-                {...register("phone")}
-              />
-              <FieldError errors={[errors.phone]} />
-            </Field>
-            <Field data-invalid={!!errors.email}>
-              <FieldLabel htmlFor="email">Email</FieldLabel>
-              <Input
-                id="email"
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                placeholder="nama@email.com"
-                className={inputClass}
-                aria-invalid={!!errors.email}
-                {...register("email")}
-              />
-              <FieldError errors={[errors.email]} />
-            </Field>
-          </div>
-        </Section>
-
-        <Section step={2} title="Alamat Pengiriman">
-          {!manualMode ? (
-            <Field data-invalid={!!errors.areaId}>
-              <FieldLabel htmlFor="area">Kecamatan / Kota</FieldLabel>
-              <AreaAutocomplete
-                id="area"
-                value={selectedArea}
-                onSelect={handleAreaSelect}
-                onUnavailable={handleAreaUnavailable}
-                invalid={!!errors.areaId}
-              />
-              <FieldError errors={[errors.areaId]} />
-            </Field>
-          ) : (
-            <div className="space-y-5 rounded-lg bg-surface p-4 sm:p-5">
-              <p className="text-sm text-muted-foreground">
-                Pencarian kecamatan sedang tidak tersedia. Isi data wilayah secara manual.{" "}
-                <button
-                  type="button"
-                  className="font-medium text-foreground underline underline-offset-4"
-                  onClick={() => setValue("manualMode", false)}
-                >
-                  Coba cari lagi
-                </button>
-              </p>
-              <div className="grid gap-5 sm:grid-cols-2">
-                <Field data-invalid={!!errors.district}>
-                  <FieldLabel htmlFor="district">Kecamatan</FieldLabel>
-                  <Input id="district" className={inputClass} aria-invalid={!!errors.district} {...register("district")} />
-                  <FieldError errors={[errors.district]} />
-                </Field>
-                <Field data-invalid={!!errors.city}>
-                  <FieldLabel htmlFor="city">Kota / Kabupaten</FieldLabel>
-                  <Input id="city" autoComplete="address-level2" className={inputClass} aria-invalid={!!errors.city} {...register("city")} />
-                  <FieldError errors={[errors.city]} />
-                </Field>
-                <Field data-invalid={!!errors.province}>
-                  <FieldLabel htmlFor="province">Provinsi</FieldLabel>
-                  <Input id="province" autoComplete="address-level1" className={inputClass} aria-invalid={!!errors.province} {...register("province")} />
-                  <FieldError errors={[errors.province]} />
-                </Field>
-                <Field data-invalid={!!errors.postalCode}>
-                  <FieldLabel htmlFor="postalCode">Kode pos</FieldLabel>
-                  <Input
-                    id="postalCode"
-                    inputMode="numeric"
-                    autoComplete="postal-code"
-                    maxLength={5}
-                    className={inputClass}
-                    aria-invalid={!!errors.postalCode}
-                    {...register("postalCode")}
-                  />
-                  <FieldError errors={[errors.postalCode]} />
-                </Field>
-              </div>
-            </div>
+    <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-16">
+      <FormProvider {...form}>
+        <form
+          id="checkout-form"
+          noValidate
+          onSubmit={savedAddress ? submitSavedAddress : form.handleSubmit(submitNewAddress)}
+          className="space-y-12"
+        >
+          {!customer && (
+            <Section
+              title="Kontak"
+              aside={
+                <span className="text-muted-foreground">
+                  Punya akun?{" "}
+                  <Link href="/login?next=/checkout" className="link-underline text-foreground">
+                    Masuk
+                  </Link>
+                </span>
+              }
+            >
+              <Field data-invalid={!!errors.email}>
+                <FieldLabel htmlFor="email">Email</FieldLabel>
+                <Input
+                  id="email"
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  placeholder="nama@email.com"
+                  className={inputClass}
+                  aria-invalid={!!errors.email}
+                  {...register("email")}
+                />
+                <FieldDescription>
+                  Masuk dulu kalau ingin alamat tersimpan dan tidak perlu mengisinya lagi di pesanan berikutnya.
+                </FieldDescription>
+                <FieldError errors={[errors.email]} />
+              </Field>
+            </Section>
           )}
 
-          <Field data-invalid={!!errors.address}>
-            <FieldLabel htmlFor="address">Alamat lengkap</FieldLabel>
-            <Textarea
-              id="address"
-              rows={3}
-              autoComplete="street-address"
-              placeholder="Nama jalan, nomor rumah, RT/RW, patokan"
-              className="min-h-24 px-4 py-3 text-[15px]"
-              aria-invalid={!!errors.address}
-              {...register("address")}
-            />
-            <FieldError errors={[errors.address]} />
-          </Field>
-          <Field data-invalid={!!errors.notes}>
-            <FieldLabel htmlFor="notes">
-              Catatan <span className="font-normal text-muted-foreground">(opsional)</span>
-            </FieldLabel>
-            <Textarea
-              id="notes"
-              rows={2}
-              placeholder="Contoh: titip di pos satpam"
-              className="px-4 py-3 text-[15px]"
-              aria-invalid={!!errors.notes}
-              {...register("notes")}
-            />
-            <FieldDescription>Maksimal 300 karakter.</FieldDescription>
-            <FieldError errors={[errors.notes]} />
-          </Field>
-        </Section>
+          <Section
+            title="Alamat pengiriman"
+            aside={
+              customer ? (
+                <span className="text-muted-foreground">
+                  <span className="max-sm:hidden">{customer.email}</span>
+                  {addresses.length > 0 && (
+                    <>
+                      <span className="max-sm:hidden"> · </span>
+                      <Link href="/account/addresses" className="link-underline text-foreground">
+                        Kelola alamat
+                      </Link>
+                    </>
+                  )}
+                </span>
+              ) : undefined
+            }
+          >
+            {addressesLoading ? (
+              <div className="space-y-3">
+                <Skeleton className="h-24 w-full" />
+                <Skeleton className="h-14 w-full" />
+              </div>
+            ) : (
+              <>
+                {addresses.length > 0 && (
+                  <SavedAddressPicker addresses={addresses} value={effectiveChoice} onChange={setAddressChoice} />
+                )}
 
-        <Section step={3} title="Jasa Pengiriman">
-          <ShippingOptions
-            quote={ratesQuery.data}
-            isLoading={ratesQuery.isFetching}
-            errorMessage={ratesQuery.isError ? getErrorMessage(ratesQuery.error, "Gagal menghitung ongkir.") : null}
-            waitingForDestination={destination === null}
-            value={effectiveKey}
-            onChange={(option) => setSelectedKey(shippingOptionKey(option))}
-            invalid={shippingTouched && !selectedOption}
+                {!savedAddress && (
+                  <>
+                    <AddressFields />
+                    {customer && (
+                      <label className="flex cursor-pointer items-center gap-3 text-[15px]">
+                        <input type="checkbox" className="size-4 accent-foreground" {...register("saveAddress")} />
+                        Simpan alamat ini untuk pesanan berikutnya
+                      </label>
+                    )}
+                  </>
+                )}
+              </>
+            )}
+
+            <Field data-invalid={!!errors.notes}>
+              <FieldLabel htmlFor="notes">
+                Catatan untuk kurir <span className="font-normal text-muted-foreground">(opsional)</span>
+              </FieldLabel>
+              <Textarea
+                id="notes"
+                rows={2}
+                maxLength={300}
+                placeholder="Contoh: titip di pos satpam"
+                className="px-3.5 py-3 text-[15px]"
+                aria-invalid={!!errors.notes}
+                {...register("notes")}
+              />
+              <FieldError errors={[errors.notes]} />
+            </Field>
+          </Section>
+
+          <Section title="Jasa pengiriman">
+            <ShippingOptions
+              quote={ratesQuery.data}
+              isLoading={ratesQuery.isFetching}
+              errorMessage={ratesQuery.isError ? getErrorMessage(ratesQuery.error, "Gagal menghitung ongkir.") : null}
+              waitingForDestination={destination === null}
+              value={effectiveKey}
+              onChange={(option) => setSelectedKey(shippingOptionKey(option))}
+              invalid={shippingTouched && !selectedOption}
+            />
+          </Section>
+        </form>
+      </FormProvider>
+
+      <aside className="lg:sticky lg:top-24 lg:self-start" aria-label="Ringkasan pesanan">
+        <div className="bg-surface p-5 sm:p-6">
+          <h2 className="text-lg font-semibold tracking-tight">Ringkasan pesanan</h2>
+          <OrderSummary
+            className="mt-5"
+            lines={items.map((item) => ({
+              key: item.variantId,
+              name: item.name,
+              variant: `${item.size} / ${item.color}`,
+              imageUrl: item.imageUrl,
+              quantity: item.quantity,
+              lineTotal: item.unitPrice * item.quantity,
+            }))}
+            subtotal={subtotal}
+            shippingCost={shippingCost}
+            shippingLabel={selectedOption ? `${selectedOption.courierName} ${selectedOption.serviceName}` : undefined}
+            total={shippingCost === null ? null : subtotal + shippingCost}
+            footer={
+              <div className="space-y-3">
+                <Button type="submit" form="checkout-form" size="xl" className="w-full" disabled={isBusy}>
+                  {mutation.isPending && <Loader2 className="size-5 animate-spin" />}
+                  {mutation.isPending ? "Memproses…" : "Lanjut ke pembayaran"}
+                </Button>
+                <p className="text-xs leading-5 text-muted-foreground">
+                  Pembayaran diproses Midtrans: Virtual Account, QRIS, e-wallet, atau kartu. Batas waktu bayar 24 jam.
+                </p>
+              </div>
+            }
           />
-        </Section>
-      </form>
-
-      <aside className="lg:sticky lg:top-32 lg:self-start" aria-label="Ringkasan pesanan">
-        <h2 className="text-2xl font-medium">Ringkasan Pesanan</h2>
-        <OrderSummary
-          className="mt-6"
-          lines={items.map((item) => ({
-            key: item.variantId,
-            name: item.name,
-            variant: `${item.size} / ${item.color}`,
-            imageUrl: item.imageUrl,
-            quantity: item.quantity,
-            lineTotal: item.unitPrice * item.quantity,
-          }))}
-          subtotal={subtotal}
-          shippingCost={shippingCost}
-          shippingLabel={selectedOption ? `${selectedOption.courierName} ${selectedOption.serviceName}` : undefined}
-          total={shippingCost === null ? null : subtotal + shippingCost}
-          footer={
-            <div className="space-y-3">
-              <Button type="submit" form="checkout-form" size="xl" className="w-full" disabled={isBusy}>
-                {mutation.isPending ? <Loader2 className="size-5 animate-spin" /> : <Lock className="size-4" />}
-                {mutation.isPending ? "Memproses…" : "Bayar Sekarang"}
-              </Button>
-              <p className="text-center text-xs leading-5 text-muted-foreground">
-                Pembayaran diproses aman oleh Midtrans (Virtual Account, QRIS, e-wallet, kartu).
-                Batas waktu pembayaran 24 jam.
-              </p>
-            </div>
-          }
-        />
+        </div>
       </aside>
     </div>
   );

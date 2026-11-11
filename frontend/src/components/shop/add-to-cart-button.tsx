@@ -1,7 +1,6 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { ShoppingBag } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useCartStore } from "@/store/cart-store";
@@ -49,7 +48,7 @@ export function AddToCartButton({
       return;
     }
 
-    const goToCart = { label: "Lihat Keranjang", onClick: () => router.push("/cart") };
+    const goToCart = { label: "Lihat keranjang", onClick: () => router.push("/cart") };
     if (result.capped) {
       toast.info("Jumlah disesuaikan dengan stok", {
         description: `${product.name} (${variant.size}/${variant.color}) di keranjang: ${result.quantity} pcs.`,
@@ -65,8 +64,7 @@ export function AddToCartButton({
 
   return (
     <Button size="xl" className="w-full" disabled={soldOut} onClick={handleClick}>
-      <ShoppingBag className="size-5" />
-      {soldOut ? "Stok Habis" : "Tambah ke Keranjang"}
+      {soldOut ? "Stok habis" : "Tambah ke keranjang"}
     </Button>
   );
 }

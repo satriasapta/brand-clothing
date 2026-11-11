@@ -73,6 +73,18 @@ export const AUTH_COOKIE_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 1 hari
 export const BCRYPT_COST = 12;
 
 // ---------------------------------------------------------------
+// Akun pelanggan
+// ---------------------------------------------------------------
+
+export const CUSTOMER_COOKIE_NAME = 'customer_token';
+export const CUSTOMER_SESSION_DAYS = 30;
+export const CUSTOMER_COOKIE_MAX_AGE_MS = CUSTOMER_SESSION_DAYS * 24 * 60 * 60 * 1000;
+/** Klaim `aud` pada JWT pelanggan; token admin tidak punya `aud`, jadi keduanya tidak tertukar. */
+export const CUSTOMER_TOKEN_AUDIENCE = 'customer';
+export const CUSTOMER_PASSWORD_MIN_LENGTH = 8;
+export const MAX_CUSTOMER_ADDRESSES = 10;
+
+// ---------------------------------------------------------------
 // Job & integrasi
 // ---------------------------------------------------------------
 

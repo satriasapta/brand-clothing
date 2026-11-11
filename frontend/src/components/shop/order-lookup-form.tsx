@@ -39,7 +39,7 @@ export function OrderLookupForm() {
           id="orderNumber"
           placeholder="INV-20261105-7K2QX"
           autoCapitalize="characters"
-          className="h-12 px-4 text-[15px] uppercase placeholder:normal-case"
+          className="h-12 px-3.5 text-[15px] uppercase placeholder:normal-case"
           aria-invalid={!!errors.orderNumber}
           {...form.register("orderNumber")}
         />
@@ -52,7 +52,7 @@ export function OrderLookupForm() {
           type="tel"
           inputMode="tel"
           placeholder="08xxxxxxxxxx"
-          className="h-12 px-4 text-[15px]"
+          className="h-12 px-3.5 text-[15px]"
           aria-invalid={!!errors.phone}
           {...form.register("phone")}
         />
@@ -67,7 +67,7 @@ export function OrderLookupForm() {
 
       <Button type="submit" size="xl" className="w-full" disabled={mutation.isPending || mutation.isSuccess}>
         {(mutation.isPending || mutation.isSuccess) && <Loader2 className="size-5 animate-spin" />}
-        Cek Pesanan
+        Cek pesanan
       </Button>
     </form>
   );

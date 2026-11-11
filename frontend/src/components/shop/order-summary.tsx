@@ -36,34 +36,34 @@ export function OrderSummary({
       <ul className="space-y-4">
         {lines.map((line) => (
           <li key={line.key} className="flex gap-4">
-            <ProductImageBox src={line.imageUrl} alt={line.name} sizes="80px" className="size-20 shrink-0 rounded-md" />
+            <ProductImageBox src={line.imageUrl} alt={line.name} sizes="80px" className="h-20 w-16 shrink-0" />
             <div className="min-w-0 flex-1 text-sm">
               <p className="font-medium leading-snug">{line.name}</p>
               <p className="text-muted-foreground">{line.variant}</p>
               <p className="text-muted-foreground">Jumlah: {line.quantity}</p>
             </div>
-            <p className="text-sm font-medium whitespace-nowrap">{formatRupiah(line.lineTotal)}</p>
+            <p className="text-sm whitespace-nowrap tabular-nums">{formatRupiah(line.lineTotal)}</p>
           </li>
         ))}
       </ul>
 
-      <dl className="space-y-3 border-t pt-5 text-[15px]">
+      <dl className="space-y-3 border-t border-foreground/20 pt-5 text-[15px]">
         <div className="flex justify-between gap-4">
           <dt>Subtotal</dt>
-          <dd>{formatRupiah(subtotal)}</dd>
+          <dd className="tabular-nums">{formatRupiah(subtotal)}</dd>
         </div>
         <div className="flex justify-between gap-4">
           <dt>
             Ongkos kirim
             {shippingLabel && <span className="block text-sm text-muted-foreground">{shippingLabel}</span>}
           </dt>
-          <dd className={cn(shippingCost === null && "text-muted-foreground")}>
+          <dd className={cn("tabular-nums", shippingCost === null && "text-muted-foreground")}>
             {shippingCost === null ? "—" : formatRupiah(shippingCost)}
           </dd>
         </div>
-        <div className="flex justify-between gap-4 border-y py-4 font-medium">
+        <div className="flex justify-between gap-4 border-t border-foreground/20 pt-4 font-semibold">
           <dt>Total</dt>
-          <dd>{total === null ? "—" : formatRupiah(total)}</dd>
+          <dd className="tabular-nums">{total === null ? "—" : formatRupiah(total)}</dd>
         </div>
       </dl>
 

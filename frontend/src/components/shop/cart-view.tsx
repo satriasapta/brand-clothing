@@ -55,7 +55,7 @@ export function CartView() {
         <div className="space-y-6">
           {[0, 1].map((key) => (
             <div key={key} className="flex gap-6">
-              <Skeleton className="size-28 rounded-md sm:size-40" />
+              <Skeleton className="h-32 w-24 sm:h-40 sm:w-32" />
               <div className="flex-1 space-y-3">
                 <Skeleton className="h-5 w-2/3" />
                 <Skeleton className="h-4 w-1/3" />
@@ -63,18 +63,18 @@ export function CartView() {
             </div>
           ))}
         </div>
-        <Skeleton className="h-64 rounded-lg" />
+        <Skeleton className="h-64" />
       </div>
     );
   }
 
   if (items.length === 0) {
     return (
-      <div className="flex flex-col items-center py-16 text-center">
-        <p className="text-xl font-medium">Keranjangmu masih kosong.</p>
-        <p className="mt-2 text-muted-foreground">Yuk, temukan produk favoritmu.</p>
-        <Button asChild size="lg" className="mt-8">
-          <Link href="/products">Mulai Belanja</Link>
+      <div className="border-t border-foreground py-10">
+        <p className="text-xl font-semibold tracking-tight">Keranjangmu masih kosong.</p>
+        <p className="mt-1 text-muted-foreground">Produk yang kamu tambahkan akan muncul di sini.</p>
+        <Button asChild size="lg" className="mt-6">
+          <Link href="/products">Lihat produk</Link>
         </Button>
       </div>
     );
@@ -93,7 +93,7 @@ export function CartView() {
   return (
     <div className="grid gap-12 lg:grid-cols-[1fr_360px] lg:gap-16">
       <section aria-label="Daftar produk di keranjang">
-        <ul>
+        <ul className="border-t border-foreground">
           {items.map((item) => (
             <CartItemRow key={item.variantId} item={item} status={statusByVariant.get(item.variantId)} />
           ))}

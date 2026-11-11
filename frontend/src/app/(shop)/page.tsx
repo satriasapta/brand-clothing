@@ -1,11 +1,10 @@
 import Link from "next/link";
-import { CreditCard, PackageSearch, Truck } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { HeroBanner } from "@/components/shop/hero-banner";
 import { ProductGrid, ProductRail } from "@/components/shop/product-grid";
 import { siteConfig } from "@/config/site";
 import { serverGet, serverGetPaginated } from "@/lib/api-server";
 import { buildCatalogHref } from "@/lib/catalog";
-import { cn } from "@/lib/utils";
 import type { Category, ProductSummary } from "@/types/api";
 
 async function safe<T>(promise: Promise<T>, fallback: T): Promise<T> {
@@ -16,29 +15,20 @@ async function safe<T>(promise: Promise<T>, fallback: T): Promise<T> {
   }
 }
 
-function SectionHeader({ id, title, href, linkLabel }: { id: string; title: string; href: string; linkLabel: string }) {
+function SectionHeader({ id, title, href, linkLabel }: { id: string; title: string; href?: string; linkLabel?: string }) {
   return (
-    <div className="mb-6 flex items-end justify-between gap-4">
-      <h2 id={id} className="text-2xl font-medium">
+    <div className="mb-6 flex items-baseline justify-between gap-4 border-t border-foreground pt-4">
+      <h2 id={id} className="text-xl font-semibold tracking-tight sm:text-2xl">
         {title}
       </h2>
-      <Link href={href} className="shrink-0 text-[15px] font-medium underline-offset-4 hover:underline">
-        {linkLabel}
-      </Link>
+      {href && linkLabel && (
+        <Link href={href} className="link-underline shrink-0 text-sm">
+          {linkLabel}
+        </Link>
+      )}
     </div>
   );
 }
-
-const HIGHLIGHT_ICONS = [Truck, CreditCard, PackageSearch];
-
-/** Kolom tile kategori di desktop menyesuaikan jumlah kategori (maks. 4). */
-const CATEGORY_COLUMNS: Record<number, string> = {
-  0: "",
-  1: "lg:grid-cols-1",
-  2: "lg:grid-cols-2",
-  3: "lg:grid-cols-3",
-  4: "lg:grid-cols-4",
-};
 
 export default async function HomePage() {
   const [featured, newest, categories] = await Promise.all([
@@ -47,71 +37,77 @@ export default async function HomePage() {
     safe(serverGet<Category[]>("/categories"), [] as Category[]),
   ]);
 
+  const featuredProducts = featured?.data ?? [];
+  const newestProducts = newest?.data ?? [];
+  // Hero menampilkan produk pilihan; jika belum ada yang ditandai, pakai produk terbaru.
+  const heroProducts = featuredProducts.length > 0 ? featuredProducts : newestProducts;
+
   return (
     <>
-      <HeroBanner />
+      <HeroBanner products={heroProducts} />
 
-      {featured && featured.data.length > 0 && (
-        <section className="container-shop pt-6 pb-16" aria-labelledby="featured-title">
-          <SectionHeader
-            id="featured-title"
-            title="Produk Unggulan"
-            href={buildCatalogHref({ featured: true })}
-            linkLabel="Lihat semua"
-          />
-          <ProductRail products={featured.data} />
-        </section>
-      )}
-
-      {categories.length > 0 && (
-        <section className="container-shop pb-16" aria-label="Belanja per kategori">
-          <h2 className="mb-6 text-2xl font-medium">Belanja per Kategori</h2>
-          <div className={cn("grid grid-cols-2 gap-2 sm:gap-4", CATEGORY_COLUMNS[Math.min(categories.length, 4)])}>
-            {categories.map((category) => (
-              <Link
-                key={category.id}
-                href={buildCatalogHref({ category: category.slug })}
-                className={cn(
-                  "group flex aspect-[4/3] flex-col justify-end bg-surface p-5 transition-colors hover:bg-[#ebebeb] sm:p-6",
-                  categories.length <= 2 && "lg:aspect-[16/7] lg:p-10",
-                )}
-              >
-                <span className="heading-display text-3xl sm:text-4xl">{category.name}</span>
-                <span className="mt-2 text-sm font-medium text-muted-foreground group-hover:text-foreground">
-                  Belanja sekarang →
-                </span>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
-
-      <section className="container-shop pb-16" aria-labelledby="newest-title">
-        <SectionHeader id="newest-title" title="Produk Terbaru" href={buildCatalogHref({})} linkLabel="Lihat semua" />
+      <section className="container-shop pb-16 lg:pb-24" aria-labelledby="newest-title">
+        <SectionHeader
+          id="newest-title"
+          title="Baru masuk"
+          href={buildCatalogHref({})}
+          linkLabel={newest ? `Lihat semua (${newest.meta.total})` : "Lihat semua"}
+        />
         {newest ? (
-          <ProductGrid products={newest.data} columns={4} emptyMessage="Produk akan segera hadir." />
+          <ProductGrid products={newestProducts} columns={4} emptyMessage="Produk akan segera hadir." />
         ) : (
-          <p className="bg-surface px-6 py-16 text-center text-muted-foreground">
-            Produk sedang tidak dapat dimuat. Silakan muat ulang halaman.
-          </p>
+          <p className="py-10 text-muted-foreground">Produk sedang tidak dapat dimuat. Silakan muat ulang halaman.</p>
         )}
       </section>
 
-      <section className="container-shop" aria-label="Keunggulan">
-        <div className="grid gap-8 bg-surface px-6 py-10 sm:grid-cols-3 sm:px-10">
-          {siteConfig.highlights.map((item, index) => {
-            const Icon = HIGHLIGHT_ICONS[index % HIGHLIGHT_ICONS.length];
-            return (
-              <div key={item.title} className="flex gap-4">
-                <Icon className="mt-0.5 size-6 shrink-0" strokeWidth={1.5} />
-                <div>
-                  <h3 className="font-medium">{item.title}</h3>
-                  <p className="mt-1 text-sm leading-6 text-muted-foreground">{item.description}</p>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+      {categories.length > 0 && (
+        <section className="container-shop pb-16 lg:pb-24" aria-labelledby="categories-title">
+          <h2 id="categories-title" className="label-caps mb-3">
+            Kategori
+          </h2>
+          <ul className="border-t border-foreground">
+            {categories.map((category) => (
+              <li key={category.id}>
+                <Link
+                  href={buildCatalogHref({ category: category.slug })}
+                  className="group flex items-center justify-between gap-6 border-b py-5 sm:py-7"
+                >
+                  <span className="heading-display text-3xl transition-transform duration-300 ease-out group-hover:translate-x-2 sm:text-5xl">
+                    {category.name}
+                  </span>
+                  <ArrowRight
+                    className="size-5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground sm:size-6"
+                    strokeWidth={1.5}
+                    aria-hidden
+                  />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {featuredProducts.length > 2 && (
+        <section className="container-shop pb-16 lg:pb-24" aria-labelledby="featured-title">
+          <SectionHeader
+            id="featured-title"
+            title="Pilihan toko"
+            href={buildCatalogHref({ featured: true })}
+            linkLabel="Lihat semua"
+          />
+          <ProductRail products={featuredProducts} />
+        </section>
+      )}
+
+      <section className="container-shop" aria-label="Informasi belanja">
+        <dl className="grid gap-x-5 gap-y-8 sm:grid-cols-3">
+          {siteConfig.highlights.map((item) => (
+            <div key={item.title} className="border-t border-foreground pt-4">
+              <dt className="font-medium">{item.title}</dt>
+              <dd className="mt-1.5 max-w-xs text-sm leading-6 text-muted-foreground">{item.description}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
     </>
   );

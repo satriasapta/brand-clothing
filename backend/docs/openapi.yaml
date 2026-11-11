@@ -39,6 +39,8 @@ tags:
     description: Checkout, cek pesanan, status & lacak resi
   - name: Pembayaran
     description: Notifikasi Midtrans (dipanggil server Midtrans, bukan frontend)
+  - name: Akun Pembeli
+    description: Daftar, masuk, buku alamat, dan riwayat pesanan pembeli (cookie `customer_token`).
   - name: Admin - Auth
     description: Login/logout admin dengan cookie httpOnly `admin_token`
   - name: Admin - Dashboard
@@ -315,6 +317,9 @@ paths:
         2. Stok dikurangi (reservasi) dalam satu transaksi.
         3. Transaksi Snap dibuat; frontend mengarahkan pembeli ke `redirectUrl`.
 
+        Cookie `customer_token` bersifat opsional: jika sesi pembeli valid, pesanan tercatat di akun tersebut
+        (`GET /account/orders`). Tanpa cookie pesanan dibuat sebagai tamu.
+
         Jika Snap gagal → pesanan otomatis `CANCELLED`, stok dikembalikan, respons 502.
         Rate limit 10x/menit per IP.
       requestBody:
@@ -486,6 +491,235 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  # =================================================================
+  # AKUN PEMBELI
+  # =================================================================
+  /account/register:
+    post:
+      tags: [Akun Pembeli]
+      operationId: customerRegister
+      security: []
+      summary: Daftar akun pembeli (set cookie `customer_token`)
+      description: Rate limit 10x/jam per IP. Email yang sudah terdaftar → 409 `CONFLICT`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password]
+              properties:
+                name: { type: string, minLength: 3, maxLength: 100 }
+                email: { type: string, format: email, maxLength: 150 }
+                password: { type: string, minLength: 8, maxLength: 72 }
+                phone: { type: [string, 'null'], description: Opsional; dinormalisasi ke 08xxxxxxxxxx, example: '081234567890' }
+      responses:
+        '201': { $ref: '#/components/responses/CustomerSession' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /account/login:
+    post:
+      tags: [Akun Pembeli]
+      operationId: customerLogin
+      security: []
+      summary: Masuk (set cookie `customer_token`)
+      description: Cookie httpOnly, berlaku 30 hari. Rate limit 10 percobaan gagal / 15 menit per IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email, maxLength: 150 }
+                password: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '200': { $ref: '#/components/responses/CustomerSession' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401':
+          description: Email atau password salah (`INVALID_CREDENTIALS`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /account/logout:
+    post:
+      tags: [Akun Pembeli]
+      operationId: customerLogout
+      security: []
+      summary: Keluar (hapus cookie)
+      responses:
+        '200': { $ref: '#/components/responses/NullData' }
+
+  /account/me:
+    get:
+      tags: [Akun Pembeli]
+      operationId: customerMe
+      security: []
+      summary: Sesi pembeli saat ini
+      description: Selalu 200. `customer` bernilai `null` jika tidak ada sesi (tamu).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data:
+                    type: object
+                    required: [customer]
+                    properties:
+                      customer:
+                        oneOf:
+                          - { $ref: '#/components/schemas/Customer' }
+                          - { type: 'null' }
+    patch:
+      tags: [Akun Pembeli]
+      operationId: customerUpdateProfile
+      security: [{ customerCookieAuth: [] }]
+      summary: Ubah nama & nomor HP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 3, maxLength: 100 }
+                phone: { type: [string, 'null'] }
+      responses:
+        '200': { $ref: '#/components/responses/CustomerSession' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /account/password:
+    patch:
+      tags: [Akun Pembeli]
+      operationId: customerChangePassword
+      security: [{ customerCookieAuth: [] }]
+      summary: Ganti password
+      description: Password saat ini salah → 400 `VALIDATION_ERROR` dengan `details[].path = currentPassword`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword: { type: string, minLength: 1, maxLength: 200 }
+                newPassword: { type: string, minLength: 8, maxLength: 72 }
+      responses:
+        '200': { $ref: '#/components/responses/NullData' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /account/addresses:
+    get:
+      tags: [Akun Pembeli]
+      operationId: customerListAddresses
+      security: [{ customerCookieAuth: [] }]
+      summary: Daftar alamat tersimpan
+      description: Alamat utama di urutan pertama, lalu yang terakhir diubah.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/SavedAddress' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Akun Pembeli]
+      operationId: customerCreateAddress
+      security: [{ customerCookieAuth: [] }]
+      summary: Tambah alamat
+      description: |
+        Maks. 10 alamat per akun (lebih → 409 `CONFLICT`). Alamat pertama otomatis menjadi alamat utama.
+        Isi yang sama persis dengan alamat yang sudah ada mengembalikan alamat tersebut (tanpa duplikat).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SavedAddressInput' }
+      responses:
+        '201': { $ref: '#/components/responses/SavedAddressData' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /account/addresses/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    patch:
+      tags: [Akun Pembeli]
+      operationId: customerUpdateAddress
+      security: [{ customerCookieAuth: [] }]
+      summary: Ubah alamat / jadikan alamat utama
+      description: '`isDefault: true` memindahkan status utama ke alamat ini. Status utama tidak bisa dilepas tanpa memindahkannya.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SavedAddressInput' }
+      responses:
+        '200': { $ref: '#/components/responses/SavedAddressData' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Akun Pembeli]
+      operationId: customerDeleteAddress
+      security: [{ customerCookieAuth: [] }]
+      summary: Hapus alamat
+      description: Jika yang dihapus adalah alamat utama, alamat yang terakhir diubah menjadi alamat utama.
+      responses:
+        '200': { $ref: '#/components/responses/NullData' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /account/orders:
+    get:
+      tags: [Akun Pembeli]
+      operationId: customerListOrders
+      security: [{ customerCookieAuth: [] }]
+      summary: Riwayat pesanan akun
+      description: Hanya pesanan yang dibuat saat pembeli login. Terbaru dulu.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 10 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { type: boolean, const: true }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/AccountOrder' }
+                  meta: { $ref: '#/components/schemas/PaginationMeta' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
 
   # =================================================================
   # ADMIN
@@ -1263,6 +1497,11 @@ components:
       in: cookie
       name: admin_token
       description: JWT di cookie httpOnly, di-set oleh `POST /admin/auth/login`.
+    customerCookieAuth:
+      type: apiKey
+      in: cookie
+      name: customer_token
+      description: 'JWT pembeli (klaim `aud: customer`, berlaku 30 hari), di-set oleh `POST /account/login` atau `/account/register`.'
 
   parameters:
     Page:
@@ -1301,6 +1540,30 @@ components:
             properties:
               success: { type: boolean, const: true }
               data: { type: 'null' }
+    CustomerSession:
+      description: 'Data pembeli (register & login juga mengirim `Set-Cookie: customer_token=...`)'
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [success, data]
+            properties:
+              success: { type: boolean, const: true }
+              data:
+                type: object
+                required: [customer]
+                properties:
+                  customer: { $ref: '#/components/schemas/Customer' }
+    SavedAddressData:
+      description: Alamat tersimpan
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [success, data]
+            properties:
+              success: { type: boolean, const: true }
+              data: { $ref: '#/components/schemas/SavedAddress' }
     ValidationError:
       description: Input tidak lolos validasi (`VALIDATION_ERROR`)
       content:
@@ -1345,6 +1608,69 @@ components:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
 
   schemas:
+    # ---------------- Akun pembeli ----------------
+    Customer:
+      type: object
+      required: [id, email, name, phone]
+      properties:
+        id: { type: string }
+        email: { type: string, format: email }
+        name: { type: string }
+        phone: { type: [string, 'null'], example: '081234567890' }
+    SavedAddressInput:
+      type: object
+      description: Aturan sama dengan `shipping` pada `POST /orders` — `areaId` atau `postalCode` wajib ada.
+      required: [recipientName, phone, address, areaLabel]
+      properties:
+        label: { type: [string, 'null'], maxLength: 30, example: Rumah }
+        recipientName: { type: string, minLength: 3, maxLength: 100 }
+        phone: { type: string, example: '081234567890' }
+        address: { type: string, minLength: 10, maxLength: 300 }
+        areaId: { type: [string, 'null'], maxLength: 100, description: Area id Biteship (null jika diisi manual) }
+        areaLabel: { type: string, minLength: 3, maxLength: 200 }
+        postalCode: { type: [string, 'null'], pattern: '^\d{5}$' }
+        city: { type: [string, 'null'], maxLength: 100 }
+        isDefault: { type: boolean }
+    SavedAddress:
+      type: object
+      required: [id, label, recipientName, phone, address, areaId, areaLabel, city, postalCode, isDefault]
+      properties:
+        id: { type: string }
+        label: { type: [string, 'null'] }
+        recipientName: { type: string }
+        phone: { type: string }
+        address: { type: string }
+        areaId: { type: [string, 'null'] }
+        areaLabel: { type: string }
+        city: { type: [string, 'null'] }
+        postalCode: { type: [string, 'null'] }
+        isDefault: { type: boolean }
+    AccountOrder:
+      type: object
+      required: [orderNumber, accessToken, status, statusLabel, createdAt, grandTotal, trackingNumber, itemCount, items, moreItems]
+      properties:
+        orderNumber: { type: string, example: INV-20261105-7K2QX }
+        accessToken: { type: string, description: 'Dipakai untuk membuka `GET /orders/{orderNumber}?token=`' }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        statusLabel: { type: string }
+        createdAt: { type: string, format: date-time }
+        grandTotal: { $ref: '#/components/schemas/Rupiah' }
+        trackingNumber: { type: [string, 'null'] }
+        itemCount: { type: integer, description: Total kuantitas semua item }
+        items:
+          type: array
+          description: Maks. 3 item pertama (pratinjau)
+          items:
+            type: object
+            required: [productName, size, color, imageUrl, quantity]
+            properties:
+              productName: { type: string }
+              size: { type: string }
+              color: { type: string }
+              imageUrl: { type: [string, 'null'] }
+              quantity: { type: integer }
+        moreItems: { type: integer, description: Jumlah baris item yang tidak ikut di pratinjau }
+
     # ---------------- Umum ----------------
     ErrorCode:
       type: string

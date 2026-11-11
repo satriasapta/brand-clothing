@@ -18,7 +18,7 @@ interface FilterProps {
 
 function CategoryLinks({ categories, current, onNavigate }: FilterProps & { onNavigate?: () => void }) {
   const items = [
-    { slug: undefined, name: "Semua Produk" },
+    { slug: undefined, name: "Semua produk" },
     ...categories.map((category) => ({ slug: category.slug, name: category.name })),
   ];
 
@@ -32,8 +32,10 @@ function CategoryLinks({ categories, current, onNavigate }: FilterProps & { onNa
               href={buildCatalogHref({ ...current, category: item.slug, featured: false, page: 1 })}
               onClick={onNavigate}
               className={cn(
-                "block py-1.5 text-[15px] font-medium transition-colors",
-                active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+                "block py-1.5 text-[15px] transition-colors",
+                active
+                  ? "font-medium text-foreground underline underline-offset-[6px]"
+                  : "text-muted-foreground hover:text-foreground",
               )}
               aria-current={active ? "page" : undefined}
             >
@@ -47,11 +49,13 @@ function CategoryLinks({ categories, current, onNavigate }: FilterProps & { onNa
           href={buildCatalogHref({ ...current, category: undefined, featured: true, page: 1 })}
           onClick={onNavigate}
           className={cn(
-            "block py-1.5 text-[15px] font-medium transition-colors",
-            current.featured ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+            "block py-1.5 text-[15px] transition-colors",
+            current.featured
+              ? "font-medium text-foreground underline underline-offset-[6px]"
+              : "text-muted-foreground hover:text-foreground",
           )}
         >
-          Unggulan
+          Pilihan toko
         </Link>
       </li>
     </ul>
@@ -62,7 +66,7 @@ function CategoryLinks({ categories, current, onNavigate }: FilterProps & { onNa
 export function CatalogSidebar(props: FilterProps) {
   return (
     <aside className="hidden lg:block">
-      <div className="sticky top-32">
+      <div className="sticky top-36">
         <CategoryLinks {...props} />
       </div>
     </aside>
@@ -76,7 +80,7 @@ function SortSelect({ current }: { current: CatalogParams }) {
       value={current.sort ?? "newest"}
       onValueChange={(value) => router.push(buildCatalogHref({ ...current, sort: value as CatalogSort, page: 1 }))}
     >
-      <SelectTrigger className="h-10 w-auto gap-2 rounded-full border-none bg-transparent px-3 text-[15px] font-medium shadow-none hover:bg-surface" aria-label="Urutkan">
+      <SelectTrigger className="h-10 w-auto gap-2 border-none bg-transparent px-0 text-sm shadow-none" aria-label="Urutkan">
         <span className="text-muted-foreground">Urutkan:</span>
         <SelectValue />
       </SelectTrigger>
@@ -97,18 +101,18 @@ export function CatalogToolbar(props: FilterProps) {
   const { current } = props;
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-4">
       {current.search && (
         <Link
           href={buildCatalogHref({ ...current, search: undefined, page: 1 })}
-          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-surface px-4 text-sm font-medium hover:bg-[#e5e5e5]"
+          className="inline-flex h-9 items-center gap-1.5 border px-3 text-sm hover:border-foreground"
           aria-label={`Hapus pencarian ${current.search}`}
         >
           “{current.search}” <X className="size-4" />
         </Link>
       )}
-      <Button variant="ghost" className="h-10 text-[15px] lg:hidden" onClick={() => setOpen(true)}>
-        <SlidersHorizontal /> Filter
+      <Button variant="ghost" className="h-10 px-2 text-sm lg:hidden" onClick={() => setOpen(true)}>
+        <SlidersHorizontal /> Kategori
       </Button>
       <SortSelect current={current} />
 

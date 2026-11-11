@@ -17,7 +17,8 @@ import * as ordersService from './orders.service';
 // ---------------------------------------------------------------
 
 export async function createOrderHandler(req: Request, res: Response): Promise<void> {
-  created(res, await ordersService.createOrder(req.body as CreateOrderInput));
+  // Pembeli yang login → pesanan tercatat di akunnya; tamu → customerId null.
+  created(res, await ordersService.createOrder(req.body as CreateOrderInput, req.customer?.id ?? null));
 }
 
 export async function lookupOrderHandler(req: Request, res: Response): Promise<void> {

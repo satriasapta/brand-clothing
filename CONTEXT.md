@@ -91,7 +91,8 @@ AI DILARANG membuat hal berikut, meskipun terlihat membantu:
 - ❌ Webhook Biteship.
 - ❌ Sistem refund / retur otomatis (termasuk Midtrans Refund API).
 - ❌ Multi-warehouse / lebih dari 1 lokasi asal pengiriman.
-- ❌ Akun / registrasi / login pembeli, wishlist, ulasan, voucher/diskon/kode promo, poin.
+- ❌ Wishlist, ulasan, voucher/diskon/kode promo, poin.
+- ⚠️ **Perubahan scope (11 Nov 2026, permintaan pemilik proyek):** akun pembeli (daftar, masuk, buku alamat, riwayat pesanan) SUDAH dibuat — lihat `backend/src/modules/account/` dan `backend/docs/API.md` bagian 5. Checkout tamu tetap didukung. Lupa password belum ada (tidak ada pengiriman email).
 - ❌ Notifikasi email / WhatsApp otomatis.
 - ❌ CMS banner & halaman informasi (konten statis di `frontend/src/config/site.ts`).
 - ❌ Multi-admin dengan role/permission.

@@ -220,6 +220,51 @@ export interface OrderLookupResult {
 }
 
 // ---------------------------------------------------------------
+// Akun pelanggan
+// ---------------------------------------------------------------
+
+export interface Customer {
+  id: string;
+  name: string;
+  email: string;
+  phone: string | null;
+}
+
+export interface SavedAddress {
+  id: string;
+  label: string | null;
+  recipientName: string;
+  phone: string;
+  address: string;
+  areaId: string | null;
+  areaLabel: string;
+  city: string | null;
+  postalCode: string | null;
+  isDefault: boolean;
+}
+
+export type SavedAddressPayload = Omit<SavedAddress, "id" | "isDefault"> & { isDefault?: boolean };
+
+export interface AccountOrder {
+  orderNumber: string;
+  accessToken: string;
+  status: OrderStatus;
+  statusLabel: string;
+  createdAt: string;
+  grandTotal: number;
+  trackingNumber: string | null;
+  itemCount: number;
+  items: {
+    productName: string;
+    size: string;
+    color: string;
+    imageUrl: string | null;
+    quantity: number;
+  }[];
+  moreItems: number;
+}
+
+// ---------------------------------------------------------------
 // Admin
 // ---------------------------------------------------------------
 

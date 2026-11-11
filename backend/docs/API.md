@@ -101,8 +101,8 @@ Pengecualian: webhook Midtrans membalas `{ "success": true }` tanpa `data`.
 | HTTP | `code`                      | Kapan terjadi                                                    | Saran penanganan di frontend                         |
 | ---- | --------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------- |
 | 400  | `VALIDATION_ERROR`          | Input tidak lolos validasi (body, query, path, JSON rusak)       | Tampilkan `details[].message` di field terkait       |
-| 401  | `UNAUTHORIZED`              | Endpoint admin tanpa cookie / token kedaluwarsa                  | Arahkan ke `/admin/login`                            |
-| 401  | `INVALID_CREDENTIALS`       | Email/password admin salah                                       | Tampilkan pesan di form login                        |
+| 401  | `UNAUTHORIZED`              | Endpoint admin / akun tanpa cookie, atau token kedaluwarsa       | Arahkan ke `/admin/login` atau `/login`              |
+| 401  | `INVALID_CREDENTIALS`       | Email/password salah (admin maupun pembeli)                      | Tampilkan pesan di form login                        |
 | 403  | `INVALID_SIGNATURE`         | Signature webhook Midtrans salah                                 | —                                                    |
 | 404  | `NOT_FOUND`                 | Data tidak ada, token pesanan salah, resi belum ada, endpoint tak dikenal | Tampilkan halaman tidak ditemukan           |
 | 409  | `CONFLICT`                  | Slug/SKU/kombinasi varian duplikat, data masih dipakai           | Tampilkan pesan; untuk hapus produk sarankan nonaktifkan |
@@ -131,6 +131,24 @@ Set-Cookie: admin_token=<JWT>; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400   (
 - Server Component Next (halaman admin) meneruskan cookie ke API lewat header `Cookie: admin_token=...`.
 - Login dibatasi 5 percobaan **gagal** per 15 menit per IP.
 
+### Akun pembeli
+
+Pembeli boleh checkout sebagai tamu, atau membuat akun (`POST /account/register`) supaya alamat tersimpan dan
+pesanan tercatat di riwayat. Sesi pembeli memakai cookie terpisah:
+
+```
+Set-Cookie: customer_token=<JWT>; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000   (+ Secure di production)
+```
+
+- Berlaku 30 hari. JWT pembeli membawa klaim `aud: "customer"`; token admin tidak punya `aud`, sehingga token
+  pembeli ditolak di endpoint admin dan sebaliknya walau ditandatangani dengan `JWT_SECRET` yang sama.
+- `GET /account/me` selalu 200: `{ "customer": null }` untuk tamu. Endpoint `/account/*` lain membalas 401 tanpa sesi.
+- `POST /orders` membaca cookie ini secara opsional: jika sesi valid, pesanan disimpan dengan `customerId` dan
+  muncul di `GET /account/orders`. Data penerima tetap diambil dari body request.
+- Buku alamat: maks. 10 alamat per akun; alamat pertama otomatis jadi alamat utama; `POST /account/addresses`
+  dengan isi yang sama persis mengembalikan alamat yang sudah ada (tidak membuat duplikat).
+- Password: minimal 8 karakter, `bcryptjs` cost 12. Belum ada fitur lupa password (tidak ada pengiriman email).
+
 ## 6. Rate limit
 
 Dihitung per IP (di belakang Nginx, IP asli dibaca dari `X-Forwarded-For`). Respons menyertakan header
@@ -139,6 +157,8 @@ Dihitung per IP (di belakang Nginx, IP asli dibaca dari `X-Forwarded-For`). Resp
 | Endpoint                     | Batas                         |
 | ---------------------------- | ----------------------------- |
 | `POST /admin/auth/login`     | 5 percobaan gagal / 15 menit  |
+| `POST /account/login`        | 10 percobaan gagal / 15 menit |
+| `POST /account/register`     | 10 / jam                      |
 | `GET /shipping/areas`        | 60 / menit                    |
 | `POST /shipping/rates`       | 30 / menit                    |
 | `POST /orders`               | 10 / menit                    |
@@ -165,6 +185,22 @@ Semua path relatif terhadap `/api/v1`. Detail field ada di Swagger UI.
 | GET    | `/orders/{orderNumber}?token=`  | Status pesanan publik                                          |
 | GET    | `/orders/{orderNumber}/tracking?token=` | Lacak resi                                             |
 | POST   | `/payments/midtrans-webhook`    | Notifikasi pembayaran dari Midtrans                            |
+
+### Akun pembeli (wajib cookie `customer_token`, kecuali register, login, logout, dan `GET /account/me`)
+
+| Method | Path                       | Fungsi                                                              |
+| ------ | -------------------------- | ------------------------------------------------------------------- |
+| POST   | `/account/register`        | Daftar (`name`, `email`, `password`, `phone` opsional), set cookie  |
+| POST   | `/account/login`           | Masuk, set cookie                                                   |
+| POST   | `/account/logout`          | Hapus cookie                                                        |
+| GET    | `/account/me`              | Sesi saat ini — `customer` bernilai `null` untuk tamu               |
+| PATCH  | `/account/me`              | Ubah nama & nomor HP                                                |
+| PATCH  | `/account/password`        | Ganti password (`currentPassword`, `newPassword`)                   |
+| GET    | `/account/addresses`       | Daftar alamat tersimpan (alamat utama di urutan pertama)            |
+| POST   | `/account/addresses`       | Tambah alamat                                                       |
+| PATCH  | `/account/addresses/{id}`  | Ubah alamat / jadikan utama (`isDefault: true`)                     |
+| DELETE | `/account/addresses/{id}`  | Hapus alamat                                                        |
+| GET    | `/account/orders`          | Riwayat pesanan akun (pagination, default `limit` 10)               |
 
 ### Admin (wajib cookie `admin_token`, kecuali login & logout)
 

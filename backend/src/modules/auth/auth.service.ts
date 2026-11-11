@@ -28,6 +28,10 @@ export function verifyAdminToken(token: string): string | null {
     if (typeof payload === 'string' || typeof payload.sub !== 'string' || !payload.sub) {
       return null;
     }
+    // Token pelanggan (punya klaim `aud`) ditandatangani dengan secret yang sama — tolak di sini.
+    if (payload.aud !== undefined) {
+      return null;
+    }
     return payload.sub;
   } catch {
     return null;

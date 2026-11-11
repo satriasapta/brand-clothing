@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { optionalCustomer } from '../../middlewares/customer-auth';
 import { lookupLimiter, ordersLimiter } from '../../middlewares/rate-limit';
 import { validate } from '../../middlewares/validate';
 import {
@@ -25,7 +26,13 @@ import {
 /** Dipasang di /api/v1/orders */
 export const ordersPublicRouter = Router();
 
-ordersPublicRouter.post('/', ordersLimiter, validate({ body: createOrderSchema }), createOrderHandler);
+ordersPublicRouter.post(
+  '/',
+  ordersLimiter,
+  optionalCustomer,
+  validate({ body: createOrderSchema }),
+  createOrderHandler,
+);
 ordersPublicRouter.post(
   '/lookup',
   lookupLimiter,

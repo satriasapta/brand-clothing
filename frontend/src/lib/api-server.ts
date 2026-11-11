@@ -11,6 +11,16 @@ const API_INTERNAL_URL = (process.env.API_INTERNAL_URL ?? "http://127.0.0.1:4000
 interface ServerFetchOptions {
   /** Nilai cookie `admin_token` yang diteruskan ke API (halaman admin). */
   adminToken?: string;
+  /** Nilai cookie `customer_token` yang diteruskan ke API (sesi pembeli). */
+  customerToken?: string;
+}
+
+function cookieHeader(options: ServerFetchOptions): Record<string, string> {
+  const cookies = [
+    options.adminToken ? `admin_token=${options.adminToken}` : null,
+    options.customerToken ? `customer_token=${options.customerToken}` : null,
+  ].filter(Boolean);
+  return cookies.length > 0 ? { Cookie: cookies.join("; ") } : {};
 }
 
 async function serverRequest<T>(path: string, options: ServerFetchOptions = {}) {
@@ -20,7 +30,7 @@ async function serverRequest<T>(path: string, options: ServerFetchOptions = {}) 
       cache: "no-store",
       headers: {
         Accept: "application/json",
-        ...(options.adminToken ? { Cookie: `admin_token=${options.adminToken}` } : {}),
+        ...cookieHeader(options),
       },
     });
   } catch {

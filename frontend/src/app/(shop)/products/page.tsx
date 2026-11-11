@@ -36,9 +36,9 @@ async function getCategories(): Promise<Category[]> {
 
 function titleFor(params: CatalogParams, categories: Category[]): string {
   if (params.search) return `Hasil pencarian “${params.search}”`;
-  if (params.featured) return "Produk Unggulan";
+  if (params.featured) return "Pilihan toko";
   const category = categories.find((item) => item.slug === params.category);
-  return category?.name ?? "Semua Produk";
+  return category?.name ?? "Semua produk";
 }
 
 export async function generateMetadata({ searchParams }: { searchParams: SearchParams }): Promise<Metadata> {
@@ -66,14 +66,17 @@ export default async function CatalogPage({ searchParams }: { searchParams: Sear
 
   return (
     <div className="container-shop pb-8">
-      <div className="sticky top-16 z-30 -mx-4 flex flex-wrap items-center justify-between gap-3 bg-background/95 px-4 py-4 backdrop-blur sm:top-[100px] sm:-mx-6 sm:px-6 lg:-mx-12 lg:px-12">
-        <h1 className="text-xl font-medium sm:text-2xl">
-          {titleFor(params, categories)} <span className="text-muted-foreground">({result.meta.total})</span>
+      <div className="sticky top-14 z-30 -mx-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-background px-4 py-3 sm:-mx-6 sm:px-6 lg:top-16 lg:-mx-10 lg:px-10 lg:py-4">
+        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
+          {titleFor(params, categories)}{" "}
+          <span className="text-sm font-normal tracking-normal text-muted-foreground tabular-nums">
+            {result.meta.total} produk
+          </span>
         </h1>
         <CatalogToolbar categories={categories} current={params} />
       </div>
 
-      <div className="mt-4 lg:grid lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-12">
+      <div className="mt-3 lg:grid lg:grid-cols-[180px_minmax(0,1fr)] lg:gap-10">
         <CatalogSidebar categories={categories} current={params} />
         <div>
           <ProductGrid

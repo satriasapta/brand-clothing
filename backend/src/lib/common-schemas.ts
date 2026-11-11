@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PHONE_REGEX, normalizePhone } from '../utils/phone';
 import { SLUG_REGEX } from '../utils/slug';
 
 const emptyToUndefined = (value: unknown) =>
@@ -41,6 +42,13 @@ export const emailSchema = z
   .toLowerCase()
   .max(150)
   .pipe(z.email('Email tidak valid'));
+
+/** Nomor HP → dinormalisasi ke 08xxxxxxxxxx lalu divalidasi. */
+export const phoneSchema = z
+  .string({ error: 'Nomor HP wajib diisi' })
+  .max(25, 'Nomor HP tidak valid')
+  .transform(normalizePhone)
+  .pipe(z.string().regex(PHONE_REGEX, 'Nomor HP tidak valid'));
 
 export const postalCodeSchema = z.string().trim().regex(/^\d{5}$/, 'Kode pos harus 5 digit');
 

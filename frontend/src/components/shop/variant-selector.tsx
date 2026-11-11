@@ -69,20 +69,20 @@ export function VariantSelector({ product }: { product: ProductDetail }) {
 
   return (
     <div>
-      <p className="mt-4 text-lg font-medium">
+      <p className="mt-4 text-xl tabular-nums">
         {selected ? formatRupiah(selected.price) : formatPriceRange(product.price, product.priceMax)}
       </p>
 
       {/* Ukuran */}
       <fieldset className="mt-8">
         <div className="flex items-baseline justify-between">
-          <legend className="font-medium">Pilih Ukuran</legend>
-          {size && <span className="text-sm text-muted-foreground">Ukuran: {size}</span>}
+          <legend className="text-sm font-medium">Ukuran</legend>
+          {size && <span className="text-sm text-muted-foreground">{size}</span>}
         </div>
         <div
           className={cn(
-            "mt-3 grid grid-cols-3 gap-2 rounded-lg sm:grid-cols-4",
-            showSelectionError && !size && "ring-1 ring-destructive ring-offset-4",
+            "mt-3 grid grid-cols-4 gap-2 sm:grid-cols-5",
+            showSelectionError && !size && "outline outline-1 outline-offset-4 outline-destructive",
           )}
         >
           {product.sizes.map((value) => {
@@ -95,9 +95,11 @@ export function VariantSelector({ product }: { product: ProductDetail }) {
                 onClick={() => selectSize(value)}
                 aria-pressed={active}
                 className={cn(
-                  "h-12 rounded-md border text-[15px] transition-colors",
-                  active ? "border-foreground ring-1 ring-foreground" : "border-border hover:border-foreground",
-                  state === "soldout" && "bg-surface text-muted-foreground line-through decoration-1",
+                  "h-12 border text-sm transition-colors",
+                  active
+                    ? "border-foreground bg-foreground text-background"
+                    : "border-border hover:border-foreground",
+                  state === "soldout" && !active && "text-muted-foreground line-through decoration-1",
                 )}
               >
                 {value}
@@ -110,13 +112,13 @@ export function VariantSelector({ product }: { product: ProductDetail }) {
       {/* Warna */}
       <fieldset className="mt-6">
         <div className="flex items-baseline justify-between">
-          <legend className="font-medium">Pilih Warna</legend>
-          {color && <span className="text-sm text-muted-foreground">Warna: {color}</span>}
+          <legend className="text-sm font-medium">Warna</legend>
+          {color && <span className="text-sm text-muted-foreground">{color}</span>}
         </div>
         <div
           className={cn(
-            "mt-3 flex flex-wrap gap-2 rounded-lg",
-            showSelectionError && size && !color && "ring-1 ring-destructive ring-offset-4",
+            "mt-3 flex flex-wrap gap-2",
+            showSelectionError && size && !color && "outline outline-1 outline-offset-4 outline-destructive",
           )}
         >
           {product.colors.map((value) => {
@@ -131,9 +133,11 @@ export function VariantSelector({ product }: { product: ProductDetail }) {
                 onClick={() => selectColor(value)}
                 aria-pressed={active}
                 className={cn(
-                  "inline-flex h-11 items-center gap-2 rounded-full border px-5 text-[15px] transition-colors",
-                  active ? "border-foreground ring-1 ring-foreground" : "border-border hover:border-foreground",
-                  disabled && "cursor-not-allowed bg-surface text-muted-foreground hover:border-border",
+                  "inline-flex h-12 items-center gap-2 border px-4 text-sm transition-colors",
+                  active
+                    ? "border-foreground bg-foreground text-background"
+                    : "border-border hover:border-foreground",
+                  disabled && "cursor-not-allowed text-muted-foreground hover:border-border",
                 )}
               >
                 {value}
@@ -167,10 +171,10 @@ export function VariantSelector({ product }: { product: ProductDetail }) {
           {inCart > 0 && <p className="mt-0.5 text-muted-foreground">{inCart} pcs sudah di keranjang</p>}
         </div>
 
-        <div className="flex h-11 items-center rounded-full border" aria-label="Jumlah">
+        <div className="flex h-11 items-center border" aria-label="Jumlah">
           <button
             type="button"
-            className="flex size-11 items-center justify-center rounded-full disabled:opacity-30"
+            className="flex size-11 items-center justify-center disabled:opacity-30"
             onClick={() => setQuantity(Math.max(1, effectiveQuantity - 1))}
             disabled={effectiveQuantity <= 1}
             aria-label="Kurangi jumlah"
@@ -182,7 +186,7 @@ export function VariantSelector({ product }: { product: ProductDetail }) {
           </span>
           <button
             type="button"
-            className="flex size-11 items-center justify-center rounded-full disabled:opacity-30"
+            className="flex size-11 items-center justify-center disabled:opacity-30"
             onClick={() => setQuantity(effectiveQuantity + 1)}
             disabled={!selected || effectiveQuantity >= maxQuantity}
             aria-label="Tambah jumlah"
@@ -206,7 +210,7 @@ export function VariantSelector({ product }: { product: ProductDetail }) {
           />
         )}
         {siteConfig.whatsappNumber && (
-          <Button asChild size="xl" variant="outline" className="w-full border-input">
+          <Button asChild size="xl" variant="outline" className="w-full">
             <a
               href={whatsappUrl(siteConfig.whatsapp.productMessage(product.name))}
               target="_blank"

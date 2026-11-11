@@ -57,17 +57,17 @@ export function TrackingTimeline({
   const officialUrl = query.data?.officialTrackingUrl ?? fallbackTrackingUrl;
 
   return (
-    <div className="rounded-lg border p-5 sm:p-6">
+    <div className="border p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-sm text-muted-foreground">Nomor resi {courierName}</p>
-          <p className="mt-1 font-mono text-lg font-medium tracking-wide">{trackingNumber}</p>
+          <p className="mt-1 text-xl font-medium tracking-wide tabular-nums">{trackingNumber}</p>
         </div>
         <CopyButton value={trackingNumber} />
       </div>
 
       <div className="mt-6 border-t pt-6">
-        <h3 className="font-medium">Riwayat Pengiriman</h3>
+        <h3 className="label-caps">Riwayat pengiriman</h3>
         {query.isPending ? (
           <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="size-4 animate-spin" /> Memuat riwayat pengiriman…

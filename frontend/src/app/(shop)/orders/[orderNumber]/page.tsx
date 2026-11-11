@@ -16,13 +16,13 @@ export const metadata: Metadata = {
 
 function OrderNotFound() {
   return (
-    <div className="flex flex-col items-center py-16 text-center">
-      <h1 className="heading-display text-5xl">Pesanan tidak ditemukan</h1>
+    <div className="max-w-xl py-10">
+      <h1 className="heading-display text-4xl sm:text-5xl">Pesanan tidak ditemukan</h1>
       <p className="mt-4 max-w-md text-muted-foreground">
         Tautan pesanan tidak valid atau sudah tidak berlaku. Cek pesananmu dengan nomor pesanan dan nomor HP.
       </p>
       <Button asChild size="lg" className="mt-8">
-        <Link href="/orders/lookup">Cek Pesanan</Link>
+        <Link href="/orders/lookup">Cek pesanan</Link>
       </Button>
     </div>
   );
@@ -49,7 +49,7 @@ export default async function OrderStatusPage({
   }
 
   return (
-    <div className="container-shop max-w-[1100px] pt-8 pb-8 sm:pt-12">
+    <div className="container-shop max-w-[1180px] pt-8 pb-8 sm:pt-12">
       {order ? <OrderStatusView initialOrder={order} token={token} /> : <OrderNotFound />}
     </div>
   );

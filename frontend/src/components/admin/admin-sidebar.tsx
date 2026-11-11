@@ -37,7 +37,7 @@ function SidebarContent({ admin, onNavigate }: { admin: AdminUser; onNavigate?: 
   return (
     <div className="flex h-full flex-col">
       <div className="px-5 py-5">
-        <Link href="/admin" onClick={onNavigate} className="font-display text-2xl uppercase tracking-tight">
+        <Link href="/admin" onClick={onNavigate} className="wordmark text-2xl">
           {siteConfig.name}
         </Link>
         <p className="text-xs text-muted-foreground">Panel Admin</p>
@@ -101,7 +101,7 @@ export function AdminSidebar({ admin }: { admin: AdminUser }) {
 
       {/* Mobile */}
       <div className="sticky top-0 z-30 flex h-14 items-center justify-between border-b bg-background px-4 lg:hidden">
-        <Link href="/admin" className="font-display text-xl uppercase tracking-tight">
+        <Link href="/admin" className="wordmark text-xl">
           {siteConfig.name}
         </Link>
         <Button variant="ghost" size="icon" aria-label="Buka menu admin" onClick={() => setOpen(true)}>

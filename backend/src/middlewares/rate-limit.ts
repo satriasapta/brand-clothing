@@ -32,3 +32,9 @@ export const ordersLimiter = createLimiter(MINUTE_MS, 10);
 
 /** POST /orders/lookup: 10x / menit per IP. */
 export const lookupLimiter = createLimiter(MINUTE_MS, 10);
+
+/** Login pelanggan: 10x / 15 menit per IP (hanya percobaan gagal yang dihitung). */
+export const customerLoginLimiter = createLimiter(15 * MINUTE_MS, 10, true);
+
+/** Registrasi pelanggan: 10x / jam per IP. */
+export const registerLimiter = createLimiter(60 * MINUTE_MS, 10);

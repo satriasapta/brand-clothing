@@ -12,9 +12,10 @@ export const metadata: Metadata = {
 
 export default function AboutPage() {
   return (
-    <div className="container-shop max-w-3xl pt-12 pb-8 sm:pt-20">
-      <h1 className="heading-display text-5xl sm:text-7xl">{about.title}</h1>
-      <p className="mt-6 text-lg leading-8 text-foreground/85">{about.intro}</p>
+    <div className="container-shop pt-10 pb-8 sm:pt-16">
+      <div className="max-w-2xl">
+      <h1 className="heading-display text-4xl sm:text-6xl">{about.title}</h1>
+      <p className="mt-6 text-lg leading-8 text-foreground/80">{about.intro}</p>
       <div className="prose-shop mt-4">
         {about.sections.map((section) => (
           <section key={section.heading}>
@@ -26,8 +27,9 @@ export default function AboutPage() {
         ))}
       </div>
       <Button asChild size="lg" className="mt-10">
-        <Link href="/products">Lihat Koleksi</Link>
+        <Link href="/products">Lihat produk</Link>
       </Button>
+      </div>
     </div>
   );
 }

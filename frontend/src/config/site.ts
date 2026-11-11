@@ -11,16 +11,19 @@ export const siteConfig = {
   /** Teks kecil di bar paling atas. */
   announcement: "Pengiriman ke seluruh Indonesia via JNE, J&T, dan SiCepat",
 
-  /** Banner utama beranda. Ganti `image` dengan foto di folder public/banners/. */
+  /**
+   * Hero beranda. `image` kosong → hero menampilkan dua produk pilihan dari katalog.
+   * Untuk memakai foto koleksi: taruh file di public/banners/ lalu isi, mis. "/banners/koleksi.jpg".
+   */
   hero: {
-    image: "/banners/hero.svg",
+    image: "" as string,
     imageAlt: "Koleksi terbaru",
-    eyebrow: "Koleksi Terbaru",
-    title: "Sederhana. Rapi. Setiap Hari.",
+    eyebrow: "Koleksi terbaru",
+    title: "Pakaian harian yang enak dipakai berulang kali.",
     subtitle:
-      "Kaos dan kemeja esensial dengan bahan nyaman dan potongan bersih — dibuat untuk dipakai berulang kali.",
-    primaryCta: { label: "Belanja Sekarang", href: "/products" },
-    secondaryCta: { label: "Produk Unggulan", href: "/products?featured=true" },
+      "Kaos dan kemeja dengan potongan bersih dan bahan yang nyaman seharian. Diproduksi terbatas, dikirim ke seluruh Indonesia.",
+    primaryCta: { label: "Lihat semua produk", href: "/products" },
+    secondaryCta: { label: "Pilihan toko", href: "/products?featured=true" },
   },
 
   /** Poin keunggulan di beranda (faktual sesuai sistem). */

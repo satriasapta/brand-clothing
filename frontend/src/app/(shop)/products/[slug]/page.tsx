@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CreditCard, RotateCcw, Truck } from "lucide-react";
 import { cache } from "react";
 import { ProductGallery } from "@/components/shop/product-gallery";
 import { VariantSelector } from "@/components/shop/variant-selector";
@@ -87,48 +86,44 @@ export default async function ProductPage({ params }: { params: Params }) {
         </ol>
       </nav>
 
-      <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-14 xl:grid-cols-[minmax(0,1fr)_440px]">
+      <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-12 xl:grid-cols-[minmax(0,1fr)_440px] xl:gap-16">
         <ProductGallery images={product.images} productName={product.name} />
 
-        <div className="lg:sticky lg:top-32 lg:self-start">
-          <h1 className="text-2xl leading-tight font-medium sm:text-[28px]">{product.name}</h1>
-          <p className="mt-1 text-[15px] text-muted-foreground">{product.category.name}</p>
+        <div className="lg:sticky lg:top-24 lg:self-start">
+          <p className="label-caps">{product.category.name}</p>
+          <h1 className="heading-display mt-2 text-3xl sm:text-4xl">{product.name}</h1>
 
           <VariantSelector product={product} />
 
-          <section className="mt-10 border-t pt-8" aria-labelledby="description-title">
-            <h2 id="description-title" className="font-medium">
-              Deskripsi Produk
+          <section className="mt-10 border-t border-foreground pt-5" aria-labelledby="description-title">
+            <h2 id="description-title" className="font-semibold">
+              Deskripsi
             </h2>
             <p className="mt-3 text-[15px] leading-7 whitespace-pre-line text-foreground/85">{product.description}</p>
-            <dl className="mt-6 grid grid-cols-2 gap-y-2 text-sm">
-              <dt className="text-muted-foreground">Berat</dt>
-              <dd>{formatWeight(product.weightGram)} / pcs</dd>
-              <dt className="text-muted-foreground">Kategori</dt>
-              <dd>{product.category.name}</dd>
-            </dl>
           </section>
 
-          <ul className="mt-8 space-y-4 border-t pt-8 text-sm">
-            <li className="flex gap-3">
-              <Truck className="size-5 shrink-0" strokeWidth={1.5} />
-              <span>Dikirim ke seluruh Indonesia via JNE, J&amp;T, atau SiCepat. Ongkir dihitung saat checkout.</span>
-            </li>
-            <li className="flex gap-3">
-              <CreditCard className="size-5 shrink-0" strokeWidth={1.5} />
-              <span>Pembayaran aman melalui Midtrans: Virtual Account, QRIS, e-wallet, dan kartu.</span>
-            </li>
-            <li className="flex gap-3">
-              <RotateCcw className="size-5 shrink-0" strokeWidth={1.5} />
-              <span>
-                Lihat{" "}
-                <Link href="/return-policy" className="font-medium underline underline-offset-4">
-                  kebijakan pengembalian
+          <dl className="mt-8 border-t text-sm">
+            <div className="flex justify-between gap-6 border-b py-3">
+              <dt className="text-muted-foreground">Berat</dt>
+              <dd>{formatWeight(product.weightGram)} / pcs</dd>
+            </div>
+            <div className="flex justify-between gap-6 border-b py-3">
+              <dt className="text-muted-foreground">Pengiriman</dt>
+              <dd className="text-right">JNE, J&amp;T, atau SiCepat — ongkir dihitung saat checkout</dd>
+            </div>
+            <div className="flex justify-between gap-6 border-b py-3">
+              <dt className="text-muted-foreground">Pembayaran</dt>
+              <dd className="text-right">Virtual Account, QRIS, e-wallet, kartu</dd>
+            </div>
+            <div className="flex justify-between gap-6 border-b py-3">
+              <dt className="text-muted-foreground">Pengembalian</dt>
+              <dd className="text-right">
+                <Link href="/return-policy" className="link-underline">
+                  Lihat kebijakan
                 </Link>
-                .
-              </span>
-            </li>
-          </ul>
+              </dd>
+            </div>
+          </dl>
         </div>
       </div>
     </div>

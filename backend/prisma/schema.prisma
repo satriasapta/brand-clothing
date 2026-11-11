@@ -52,6 +52,49 @@ model Admin {
 }
 
 // ---------------------------------------------------------------
+// PELANGGAN
+// NOTE(scope): akun pembeli + buku alamat ditambahkan atas permintaan pemilik proyek
+// (repeat order tanpa mengisi ulang alamat). Checkout tamu tetap didukung.
+// ---------------------------------------------------------------
+
+model Customer {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String
+  name         String
+  phone        String?   // dinormalisasi: 08xxxxxxxxxx
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  addresses    CustomerAddress[]
+  orders       Order[]
+
+  @@map("customers")
+}
+
+model CustomerAddress {
+  id            String   @id @default(cuid())
+  customerId    String
+  label         String?  // contoh: Rumah, Kantor
+  recipientName String
+  phone         String   // dinormalisasi: 08xxxxxxxxxx
+  address       String   // jalan, nomor rumah, RT/RW
+  areaId        String?  // area id Biteship (null jika diisi manual)
+  areaLabel     String
+  city          String?
+  postalCode    String?
+  isDefault     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  customer      Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@map("customer_addresses")
+}
+
+// ---------------------------------------------------------------
 // KATALOG
 // ---------------------------------------------------------------
 
@@ -160,6 +203,7 @@ model Order {
   orderNumber               String      @unique // = order_id Midtrans, contoh INV-20261105-7K2QX
   accessToken               String      @unique // token acak 32 karakter untuk halaman status publik
   status                    OrderStatus @default(PENDING_PAYMENT)
+  customerId                String?     // null = checkout tamu
 
   // Penerima
   customerName              String
@@ -206,6 +250,7 @@ model Order {
   createdAt                 DateTime    @default(now())
   updatedAt                 DateTime    @updatedAt
 
+  customer                  Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
   items                     OrderItem[]
   statusHistory             OrderStatusHistory[]
   paymentNotifications      PaymentNotification[]
@@ -213,6 +258,7 @@ model Order {
   @@index([status])
   @@index([createdAt])
   @@index([customerPhone])
+  @@index([customerId, createdAt])
   @@index([status, expiresAt])
   @@map("orders")
 }

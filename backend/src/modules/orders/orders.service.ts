@@ -66,6 +66,7 @@ function isOrderKeyCollision(err: unknown): boolean {
 
 interface OrderRecordInput {
   input: CreateOrderInput;
+  customerId: string | null;
   lines: CartLine[];
   quote: ShippingQuote;
   option: ShippingOption;
@@ -117,6 +118,7 @@ async function createOrderRecord(data: OrderRecordInput): Promise<Transitionable
             orderNumber,
             accessToken,
             status: OrderStatus.PENDING_PAYMENT,
+            customerId: data.customerId,
             customerName: input.customer.name,
             customerPhone: input.customer.phone,
             customerEmail: input.customer.email,
@@ -232,7 +234,7 @@ function buildSnapPayload(params: {
   };
 }
 
-export async function createOrder(input: CreateOrderInput) {
+export async function createOrder(input: CreateOrderInput, customerId: string | null = null) {
   // 1–2. Hitung ulang harga, berat & stok dari DB (server = sumber kebenaran).
   const cart = await resolveCart(input.items);
   const problems = cart.items.filter((line) => line.status !== 'OK');
@@ -276,6 +278,7 @@ export async function createOrder(input: CreateOrderInput) {
   // 5. Reservasi stok + simpan pesanan.
   const order = await createOrderRecord({
     input,
+    customerId,
     lines: cart.items,
     quote,
     option,

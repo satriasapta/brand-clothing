@@ -61,49 +61,95 @@ export function toNullableInt(value: string): number | null {
 // Toko
 // ---------------------------------------------------------------
 
+const recipientNameField = z
+  .string()
+  .trim()
+  .min(3, "Nama minimal 3 karakter")
+  .max(100, "Nama maksimal 100 karakter");
+
+/** Field alamat yang dipakai bersama oleh checkout dan buku alamat (lihat AddressFields). */
+const addressFieldsShape = {
+  name: recipientNameField,
+  phone: phoneField,
+  address: z
+    .string()
+    .trim()
+    .min(10, "Alamat minimal 10 karakter (jalan, nomor rumah, RT/RW)")
+    .max(300, "Alamat maksimal 300 karakter"),
+  manualMode: z.boolean(),
+  // Diisi dari autocomplete kecamatan
+  areaId: z.string(),
+  areaLabel: z.string(),
+  areaCity: z.string(),
+  areaPostalCode: z.string(),
+  // Diisi manual saat pencarian kecamatan tidak tersedia
+  district: z.string().trim().max(60),
+  city: z.string().trim().max(60),
+  province: z.string().trim().max(60),
+  postalCode: z.string().trim(),
+};
+
+export type AddressFieldValues = z.infer<z.ZodObject<typeof addressFieldsShape>>;
+
+export const emptyAddressFields: AddressFieldValues = {
+  name: "",
+  phone: "",
+  address: "",
+  manualMode: false,
+  areaId: "",
+  areaLabel: "",
+  areaCity: "",
+  areaPostalCode: "",
+  district: "",
+  city: "",
+  province: "",
+  postalCode: "",
+};
+
+function refineArea(data: AddressFieldValues, ctx: z.RefinementCtx) {
+  if (!data.manualMode) {
+    if (!data.areaId) {
+      ctx.addIssue({ code: "custom", path: ["areaId"], message: "Pilih kecamatan / kota tujuan" });
+    }
+    return;
+  }
+  if (data.district.length < 3) {
+    ctx.addIssue({ code: "custom", path: ["district"], message: "Kecamatan wajib diisi" });
+  }
+  if (data.city.length < 3) {
+    ctx.addIssue({ code: "custom", path: ["city"], message: "Kota/kabupaten wajib diisi" });
+  }
+  if (data.province.length < 3) {
+    ctx.addIssue({ code: "custom", path: ["province"], message: "Provinsi wajib diisi" });
+  }
+  if (!POSTAL_CODE_REGEX.test(data.postalCode)) {
+    ctx.addIssue({ code: "custom", path: ["postalCode"], message: "Kode pos harus 5 digit" });
+  }
+}
+
+/** Nilai form alamat → bentuk yang dikirim ke API (checkout `shipping` & buku alamat). */
+export function toAddressPayload(values: AddressFieldValues) {
+  return {
+    recipientName: values.name.trim(),
+    phone: normalizePhone(values.phone),
+    address: values.address.trim(),
+    areaId: values.manualMode ? null : values.areaId,
+    areaLabel: values.manualMode
+      ? `${values.district}, ${values.city}, ${values.province}. ${values.postalCode}`
+      : values.areaLabel,
+    city: values.manualMode ? values.city : values.areaCity || null,
+    postalCode: values.manualMode ? values.postalCode : values.areaPostalCode || null,
+  };
+}
+
 export const checkoutSchema = z
   .object({
-    name: z.string().trim().min(3, "Nama minimal 3 karakter").max(100, "Nama maksimal 100 karakter"),
-    phone: phoneField,
+    ...addressFieldsShape,
     email: emailField,
-    address: z
-      .string()
-      .trim()
-      .min(10, "Alamat minimal 10 karakter (jalan, nomor rumah, RT/RW)")
-      .max(300, "Alamat maksimal 300 karakter"),
     notes: z.string().trim().max(300, "Catatan maksimal 300 karakter"),
-    manualMode: z.boolean(),
-    // Diisi dari autocomplete kecamatan
-    areaId: z.string(),
-    areaLabel: z.string(),
-    areaCity: z.string(),
-    areaPostalCode: z.string(),
-    // Diisi manual saat pencarian kecamatan tidak tersedia
-    district: z.string().trim().max(60),
-    city: z.string().trim().max(60),
-    province: z.string().trim().max(60),
-    postalCode: z.string().trim(),
+    saveAddress: z.boolean(),
   })
-  .superRefine((data, ctx) => {
-    if (!data.manualMode) {
-      if (!data.areaId) {
-        ctx.addIssue({ code: "custom", path: ["areaId"], message: "Pilih kecamatan / kota tujuan" });
-      }
-      return;
-    }
-    if (data.district.length < 3) {
-      ctx.addIssue({ code: "custom", path: ["district"], message: "Kecamatan wajib diisi" });
-    }
-    if (data.city.length < 3) {
-      ctx.addIssue({ code: "custom", path: ["city"], message: "Kota/kabupaten wajib diisi" });
-    }
-    if (data.province.length < 3) {
-      ctx.addIssue({ code: "custom", path: ["province"], message: "Provinsi wajib diisi" });
-    }
-    if (!POSTAL_CODE_REGEX.test(data.postalCode)) {
-      ctx.addIssue({ code: "custom", path: ["postalCode"], message: "Kode pos harus 5 digit" });
-    }
-  });
+  .superRefine(refineArea);
 
 export type CheckoutValues = z.infer<typeof checkoutSchema>;
 
@@ -117,6 +163,64 @@ export const orderLookupSchema = z.object({
 });
 
 export type OrderLookupValues = z.infer<typeof orderLookupSchema>;
+
+// ---------------------------------------------------------------
+// Akun pelanggan
+// ---------------------------------------------------------------
+
+export const PASSWORD_MIN_LENGTH = 8;
+
+const newPasswordField = z
+  .string()
+  .min(PASSWORD_MIN_LENGTH, `Password minimal ${PASSWORD_MIN_LENGTH} karakter`)
+  .max(72, "Password maksimal 72 karakter");
+
+/** Nomor HP opsional: boleh kosong, tetapi jika diisi harus valid. */
+const optionalPhoneField = z
+  .string()
+  .trim()
+  .refine((value) => value === "" || PHONE_REGEX.test(normalizePhone(value)), "Nomor HP tidak valid");
+
+export const customerLoginSchema = z.object({
+  email: emailField,
+  password: z.string().min(1, "Password wajib diisi").max(200),
+});
+export type CustomerLoginValues = z.infer<typeof customerLoginSchema>;
+
+export const registerSchema = z.object({
+  name: recipientNameField,
+  email: emailField,
+  phone: optionalPhoneField,
+  password: newPasswordField,
+});
+export type RegisterValues = z.infer<typeof registerSchema>;
+
+export const profileSchema = z.object({
+  name: recipientNameField,
+  phone: optionalPhoneField,
+});
+export type ProfileValues = z.infer<typeof profileSchema>;
+
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, "Password saat ini wajib diisi").max(200),
+    newPassword: newPasswordField,
+    confirmPassword: z.string(),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    path: ["confirmPassword"],
+    message: "Konfirmasi password tidak sama",
+  });
+export type ChangePasswordValues = z.infer<typeof changePasswordSchema>;
+
+export const savedAddressSchema = z
+  .object({
+    ...addressFieldsShape,
+    label: z.string().trim().max(30, "Label maksimal 30 karakter"),
+    isDefault: z.boolean(),
+  })
+  .superRefine(refineArea);
+export type SavedAddressValues = z.infer<typeof savedAddressSchema>;
 
 // ---------------------------------------------------------------
 // Admin

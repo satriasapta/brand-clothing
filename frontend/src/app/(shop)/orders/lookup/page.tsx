@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { OrderLookupForm } from "@/components/shop/order-lookup-form";
 
 export const metadata: Metadata = {
@@ -8,11 +9,16 @@ export const metadata: Metadata = {
 
 export default function OrderLookupPage() {
   return (
-    <div className="container-shop flex justify-center pt-12 pb-8 sm:pt-20">
+    <div className="container-shop pt-10 pb-8 sm:pt-16">
       <div className="w-full max-w-md">
-        <h1 className="heading-display text-5xl sm:text-6xl">Cek Pesanan</h1>
+        <h1 className="heading-display text-4xl sm:text-5xl">Cek pesanan</h1>
         <p className="mt-4 text-[15px] leading-7 text-muted-foreground">
-          Masukkan nomor pesanan (contoh: INV-20261105-7K2QX) dan nomor HP yang kamu gunakan saat checkout.
+          Masukkan nomor pesanan (contoh: INV-20261105-7K2QX) dan nomor HP yang kamu gunakan saat checkout. Punya
+          akun?{" "}
+          <Link href="/account" className="link-underline text-foreground">
+            Lihat riwayat pesanan
+          </Link>
+          .
         </p>
         <div className="mt-8">
           <OrderLookupForm />

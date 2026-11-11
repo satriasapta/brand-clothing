@@ -7,15 +7,9 @@ import {
   nullablePostalCodeSchema,
   nullableText,
   paginationQuerySchema,
+  phoneSchema,
 } from '../../lib/common-schemas';
-import { PHONE_REGEX, normalizePhone } from '../../utils/phone';
 import { cartItemsSchema } from '../cart/cart.schema';
-
-const phoneSchema = z
-  .string({ error: 'Nomor HP wajib diisi' })
-  .max(25, 'Nomor HP tidak valid')
-  .transform(normalizePhone)
-  .pipe(z.string().regex(PHONE_REGEX, 'Nomor HP tidak valid'));
 
 // ---------------------------------------------------------------
 // Publik
