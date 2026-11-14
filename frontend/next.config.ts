@@ -14,6 +14,16 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  images: {
+    // Foto produk (/uploads, diambil dari backend lewat rewrites di bawah) dan banner (/banners di
+    // folder public) dikecilkan otomatis sesuai lebar layar. Path lain ditolak.
+    localPatterns: [
+      { pathname: "/uploads/**", search: "" },
+      { pathname: "/banners/**", search: "" },
+    ],
+    // Nama file unggahan selalu unik, jadi hasil pengecilan aman disimpan 31 hari.
+    minimumCacheTTL: 2678400,
+  },
   async rewrites() {
     return [
       { source: "/api/:path*", destination: `${target}/api/:path*` },

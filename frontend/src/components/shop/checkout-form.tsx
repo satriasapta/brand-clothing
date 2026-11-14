@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { FormProvider, useForm, useWatch, type FieldPath } from "react-hook-form";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { accountKeys, useCustomer } from "@/lib/account";
 import { ApiError, api, getErrorMessage } from "@/lib/api-client";
+import { formatRupiah } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
   checkoutSchema,
@@ -36,6 +37,7 @@ import { AddressFields, AddressSummary, inputClass } from "./address-fields";
 import { useCartValidation } from "./cart-view";
 import { OrderSummary } from "./order-summary";
 import { ShippingOptions, shippingOptionKey } from "./shipping-options";
+import { StickyActionBar } from "./sticky-action-bar";
 
 /** Nilai pilihan "kirim ke alamat lain" di daftar alamat tersimpan. */
 const NEW_ADDRESS = "new";
@@ -56,9 +58,9 @@ type Destination = Omit<CreateOrderPayload["shipping"], "courierCode" | "service
 
 function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
   return (
-    <section className="border-t border-foreground pt-5">
+    <section className="border-t pt-6">
       <div className="flex items-baseline justify-between gap-4">
-        <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+        <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
         {aside && <div className="text-sm">{aside}</div>}
       </div>
       <div className="mt-6 space-y-5">{children}</div>
@@ -77,16 +79,16 @@ function SavedAddressPicker({
 }) {
   const optionClass = (selected: boolean) =>
     cn(
-      "flex cursor-pointer items-start gap-4 border px-4 py-4 transition-colors",
-      selected ? "border-foreground" : "hover:border-foreground/40",
+      "flex cursor-pointer items-start gap-4 rounded-lg border px-4 py-4 transition-colors",
+      selected ? "border-foreground ring-1 ring-foreground" : "hover:border-foreground/40",
     );
 
   return (
-    <RadioGroup value={value} onValueChange={onChange} aria-label="Alamat pengiriman" className="gap-0 -space-y-px">
+    <RadioGroup value={value} onValueChange={onChange} aria-label="Alamat pengiriman" className="gap-2">
       {addresses.map((address) => {
         const selected = value === address.id;
         return (
-          <label key={address.id} htmlFor={`addr-${address.id}`} className={cn(optionClass(selected), selected && "relative z-10")}>
+          <label key={address.id} htmlFor={`addr-${address.id}`} className={optionClass(selected)}>
             <RadioGroupItem id={`addr-${address.id}`} value={address.id} className="mt-1" />
             <div className="min-w-0 flex-1">
               {(address.label || address.isDefault) && (
@@ -99,7 +101,7 @@ function SavedAddressPicker({
           </label>
         );
       })}
-      <label htmlFor="addr-new" className={cn(optionClass(value === NEW_ADDRESS), "items-center", value === NEW_ADDRESS && "relative z-10")}>
+      <label htmlFor="addr-new" className={cn(optionClass(value === NEW_ADDRESS), "items-center")}>
         <RadioGroupItem id="addr-new" value={NEW_ADDRESS} />
         <span className="text-[15px] font-medium">Kirim ke alamat lain</span>
       </label>
@@ -118,6 +120,7 @@ export function CheckoutForm() {
   const [selectedKey, setSelectedKey] = useState("");
   const [shippingTouched, setShippingTouched] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
+  const submitRef = useRef<HTMLDivElement>(null);
 
   const form = useForm<CheckoutValues>({
     resolver: zodResolver(checkoutSchema),
@@ -355,7 +358,7 @@ export function CheckoutForm() {
 
   if (items.length === 0) {
     return (
-      <div className="border-t border-foreground py-10">
+      <div className="rounded-xl bg-surface px-6 py-10 sm:px-10">
         <p className="text-xl font-semibold tracking-tight">Belum ada yang bisa di-checkout.</p>
         <p className="mt-1 text-muted-foreground">Keranjangmu masih kosong.</p>
         <Button asChild size="lg" className="mt-6">
@@ -369,15 +372,16 @@ export function CheckoutForm() {
   const subtotal = cartQuery.data?.subtotal ?? items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
   const shippingCost = selectedOption?.price ?? null;
   const isBusy = mutation.isPending || cartQuery.isFetching || isStale || addressesLoading;
+  const total = shippingCost === null ? null : subtotal + shippingCost;
 
   return (
-    <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-16">
+    <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-16">
       <FormProvider {...form}>
         <form
           id="checkout-form"
           noValidate
           onSubmit={savedAddress ? submitSavedAddress : form.handleSubmit(submitNewAddress)}
-          className="space-y-12"
+          className="space-y-10"
         >
           {!customer && (
             <Section
@@ -463,7 +467,7 @@ export function CheckoutForm() {
                 rows={2}
                 maxLength={300}
                 placeholder="Contoh: titip di pos satpam"
-                className="px-3.5 py-3 text-[15px]"
+                className="px-3.5 py-3 text-base md:text-base"
                 aria-invalid={!!errors.notes}
                 {...register("notes")}
               />
@@ -485,9 +489,13 @@ export function CheckoutForm() {
         </form>
       </FormProvider>
 
-      <aside className="lg:sticky lg:top-24 lg:self-start" aria-label="Ringkasan pesanan">
-        <div className="bg-surface p-5 sm:p-6">
-          <h2 className="text-lg font-semibold tracking-tight">Ringkasan pesanan</h2>
+      <aside
+        className="transition-[top] duration-300 ease-smooth lg:sticky lg:self-start"
+        style={{ top: "calc(var(--header-offset) + 1.5rem)" }}
+        aria-label="Ringkasan pesanan"
+      >
+        <div className="rounded-xl bg-surface p-5 sm:p-6">
+          <h2 className="text-xl font-semibold tracking-tight">Ringkasan pesanan</h2>
           <OrderSummary
             className="mt-5"
             lines={items.map((item) => ({
@@ -501,9 +509,9 @@ export function CheckoutForm() {
             subtotal={subtotal}
             shippingCost={shippingCost}
             shippingLabel={selectedOption ? `${selectedOption.courierName} ${selectedOption.serviceName}` : undefined}
-            total={shippingCost === null ? null : subtotal + shippingCost}
+            total={total}
             footer={
-              <div className="space-y-3">
+              <div ref={submitRef} className="space-y-3">
                 <Button type="submit" form="checkout-form" size="xl" className="w-full" disabled={isBusy}>
                   {mutation.isPending && <Loader2 className="size-5 animate-spin" />}
                   {mutation.isPending ? "Memproses…" : "Lanjut ke pembayaran"}
@@ -516,6 +524,20 @@ export function CheckoutForm() {
           />
         </div>
       </aside>
+
+      {/* HP: total + tombol bayar menempel di bawah selama tombol di ringkasan belum terlihat. */}
+      <StickyActionBar watch={submitRef}>
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs text-muted-foreground">{total === null ? "Subtotal, belum termasuk ongkir" : "Total"}</p>
+            <p className="text-base leading-tight font-semibold tabular-nums">{formatRupiah(total ?? subtotal)}</p>
+          </div>
+          <Button type="submit" form="checkout-form" size="lg" className="shrink-0 px-6" disabled={isBusy}>
+            {mutation.isPending && <Loader2 className="animate-spin" aria-hidden />}
+            {mutation.isPending ? "Memproses…" : "Bayar"}
+          </Button>
+        </div>
+      </StickyActionBar>
     </div>
   );
 }

@@ -1,77 +1,102 @@
 import Image from "next/image";
 import Link from "next/link";
+import { Shirt } from "lucide-react";
 import { formatRupiah } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ProductSummary } from "@/types/api";
 
-/** Bidang gambar produk berlatar abu hangat; keterangan kecil jika belum ada foto. */
+/**
+ * Bidang gambar produk berlatar abu netral. Foto dikecilkan otomatis oleh Next (lihat `images` di
+ * next.config.ts) sesuai `sizes`, jadi HP tidak mengunduh file ukuran asli.
+ */
 export function ProductImageBox({
   src,
   alt,
   className,
   sizes = "(min-width: 1024px) 25vw, 50vw",
-  priority,
+  preload,
+  eager,
   hoverZoom,
 }: {
   src: string | null | undefined;
   alt: string;
   className?: string;
   sizes?: string;
-  priority?: boolean;
+  /** Gambar utama halaman (LCP): dimuat lebih dulu lewat <link rel="preload">. */
+  preload?: boolean;
+  /** Gambar di layar pertama: jangan ditunda (lazy). */
+  eager?: boolean;
   hoverZoom?: boolean;
 }) {
   return (
     <div className={cn("@container relative overflow-hidden bg-surface", className)}>
       {src ? (
-        // Gambar /uploads disajikan Nginx (bukan folder public) → unoptimized.
         <Image
           src={src}
           alt={alt}
           fill
-          unoptimized
-          priority={priority}
           sizes={sizes}
+          preload={preload}
+          loading={preload ? undefined : eager ? "eager" : "lazy"}
           className={cn(
             "object-cover",
-            hoverZoom && "transition-transform duration-700 ease-out group-hover:scale-[1.025]",
+            hoverZoom && "transition-transform duration-700 ease-smooth group-hover:scale-[1.04]",
           )}
         />
       ) : (
-        // Hanya tampil di bidang yang cukup lebar; thumbnail kecil cukup bidang polos.
-        <span className="absolute inset-x-0 bottom-0 hidden p-3 text-xs text-foreground/40 @[9rem]:block" aria-hidden>
-          Foto menyusul
-        </span>
+        // Belum ada foto: ikon samar; keterangan hanya di bidang yang cukup lebar.
+        <>
+          <Shirt className="absolute inset-0 m-auto size-1/4 text-foreground/10" strokeWidth={1} aria-hidden />
+          <span
+            className="absolute inset-x-0 bottom-0 hidden p-3 text-xs text-muted-foreground @[9rem]:block"
+            aria-hidden
+          >
+            Foto menyusul
+          </span>
+        </>
       )}
     </div>
   );
 }
 
-export function ProductCard({ product, priority }: { product: ProductSummary; priority?: boolean }) {
+export function ProductCard({
+  product,
+  eager,
+  inset,
+  showFeaturedLabel = true,
+}: {
+  product: ProductSummary;
+  eager?: boolean;
+  /** Kartu menempel ke tepi layar HP (grid katalog) → teksnya diberi jarak tepi sendiri. */
+  inset?: boolean;
+  showFeaturedLabel?: boolean;
+}) {
   const hasRange = product.priceMax > product.price;
 
   return (
-    <Link href={`/products/${product.slug}`} className="group block focus-visible:outline-2 focus-visible:outline-offset-4">
+    <Link href={`/products/${product.slug}`} className="group block">
       <div className="relative">
         <ProductImageBox
           src={product.imageUrl}
           alt={product.name}
-          priority={priority}
+          eager={eager}
           hoverZoom
           className={cn("aspect-[4/5]", !product.inStock && "opacity-60")}
         />
         {!product.inStock && (
-          <span className="absolute top-2 left-2 bg-background px-2 py-1 text-[11px] font-medium tracking-wide uppercase">
+          <span className="absolute top-2.5 left-2.5 rounded-full bg-background px-2.5 py-1 text-xs font-medium">
             Habis
           </span>
         )}
       </div>
-      <div className="mt-3 flex flex-col gap-x-4 gap-y-0.5 text-sm sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <h3 className="leading-snug font-medium group-hover:underline group-hover:underline-offset-4">{product.name}</h3>
-          <p className="leading-snug text-muted-foreground">{product.category.name}</p>
-        </div>
-        <p className="shrink-0 leading-snug tabular-nums">
-          {hasRange && <span className="text-muted-foreground">dari </span>}
+      <div className={cn("pt-3 pb-1", inset && "px-3 sm:px-0")}>
+        {showFeaturedLabel && product.isFeatured && product.inStock && (
+          <p className="mb-0.5 text-[13px] leading-snug font-medium text-highlight">Pilihan toko</p>
+        )}
+        <h3 className="line-clamp-2 text-[15px] leading-snug font-medium">{product.name}</h3>
+        <p className="text-sm leading-snug text-muted-foreground">{product.category.name}</p>
+        <p className="mt-1.5 text-[15px] leading-snug font-medium tabular-nums">
+          {hasRange && <span className="font-normal text-muted-foreground">dari </span>}
           {formatRupiah(product.price)}
         </p>
       </div>

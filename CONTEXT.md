@@ -1500,7 +1500,7 @@ Aturan akses API dari frontend:
 
 - **Server component** → `API_INTERNAL_URL` (langsung ke Express, tanpa lewat Nginx). Untuk halaman admin, teruskan cookie `admin_token` dari `cookies()`.
 - **Client component** → path relatif `/api/v1/...` (same-origin; di dev lewat rewrites Next, di production lewat Nginx).
-- Gambar dari `/uploads/...` dirender dengan `next/image` + `unoptimized` (karena disajikan Nginx, bukan folder `public`).
+- Gambar dari `/uploads/...` di halaman toko dirender dengan `next/image` **tanpa** `unoptimized`: Next mengecilkan foto sesuai lebar layar (WebP) lewat `/_next/image`. Path yang diizinkan diatur di `images.localPatterns` pada `next.config.ts`; file aslinya diambil Next dari Express lewat rewrites `/uploads` (`API_PROXY_TARGET`), jadi Express harus tetap menyajikan `/uploads`. Panel admin tetap memakai `unoptimized`. *(Diubah 14 Nov 2026 saat perombakan tampilan toko; sebelumnya semua gambar `unoptimized`, sehingga HP mengunduh file ukuran asli.)*
 
 ## 5.3 Scripts `package.json`
 

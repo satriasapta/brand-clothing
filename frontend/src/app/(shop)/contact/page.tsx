@@ -20,14 +20,14 @@ export default function ContactPage() {
   return (
     <div className="container-shop pt-10 pb-8 sm:pt-16">
       <div className="max-w-2xl">
-      <h1 className="heading-display text-4xl sm:text-6xl">{contact.title}</h1>
+      <h1 className="display text-[clamp(2.75rem,12vw,5.5rem)]">{contact.title}</h1>
       <p className="mt-6 text-lg leading-8 text-foreground/80">{contact.intro}</p>
 
-      <dl className="mt-10 border-t border-foreground">
+      <dl className="mt-10 border-t">
         {items.map((item) => (
           <div key={item.label} className="grid gap-1 border-b py-4 sm:grid-cols-[180px_1fr] sm:gap-6">
             <dt className="text-sm text-muted-foreground">{item.label}</dt>
-            <dd className="text-[15px]">
+            <dd className="text-base">
               {item.href ? (
                 <a href={item.href} className="link-underline">
                   {item.value}

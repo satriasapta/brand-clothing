@@ -31,7 +31,7 @@ export default async function AdminPanelLayout({ children }: { children: ReactNo
   if (!admin) redirect("/admin/login");
 
   return (
-    <div className="flex flex-1 flex-col bg-[#fafafa] lg:flex-row">
+    <div className="admin-root flex flex-1 flex-col bg-[#fafafa] lg:flex-row">
       <AdminSidebar admin={admin} />
       <div className="min-w-0 flex-1">
         <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-10 lg:py-10">{children}</main>

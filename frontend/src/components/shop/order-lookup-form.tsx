@@ -39,7 +39,7 @@ export function OrderLookupForm() {
           id="orderNumber"
           placeholder="INV-20261105-7K2QX"
           autoCapitalize="characters"
-          className="h-12 px-3.5 text-[15px] uppercase placeholder:normal-case"
+          className="h-12 px-3.5 text-base uppercase placeholder:normal-case md:text-base"
           aria-invalid={!!errors.orderNumber}
           {...form.register("orderNumber")}
         />
@@ -52,7 +52,7 @@ export function OrderLookupForm() {
           type="tel"
           inputMode="tel"
           placeholder="08xxxxxxxxxx"
-          className="h-12 px-3.5 text-[15px]"
+          className="h-12 px-3.5 text-base md:text-base"
           aria-invalid={!!errors.phone}
           {...form.register("phone")}
         />

@@ -12,8 +12,10 @@ export const siteConfig = {
   announcement: "Pengiriman ke seluruh Indonesia via JNE, J&T, dan SiCepat",
 
   /**
-   * Hero beranda. `image` kosong → hero menampilkan dua produk pilihan dari katalog.
-   * Untuk memakai foto koleksi: taruh file di public/banners/ lalu isi, mis. "/banners/koleksi.jpg".
+   * Hero beranda. `image` kosong → hero menampilkan foto satu produk pilihan di samping panel judul.
+   * Untuk memakai foto koleksi selebar layar: taruh file di public/banners/ lalu isi, mis.
+   * "/banners/koleksi.jpg" (disarankan foto mendatar ≥ 2000 px untuk desktop; subjek di tengah agar
+   * tetap terlihat saat dipotong tegak di HP).
    */
   hero: {
     image: "" as string,
@@ -41,6 +43,14 @@ export const siteConfig = {
       description: "Cek status pesanan dan nomor resi kapan saja.",
     },
   ],
+
+  /** Pernyataan brand di tengah beranda (bidang abu selebar layar). */
+  story: {
+    eyebrow: "Tentang brand",
+    title: "Dibuat untuk dipakai setiap hari.",
+    body: "Potongan yang bersih, bahan yang nyaman, dan warna yang mudah dipadukan. Setiap produk dibuat dalam jumlah terbatas dan diperiksa sebelum dikirim.",
+    cta: { label: "Cerita kami", href: "/about" },
+  },
 
   whatsapp: {
     defaultMessage: `Halo, saya ingin bertanya tentang produk ${siteName}.`,

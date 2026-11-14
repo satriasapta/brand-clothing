@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { useCartStore } from "@/store/cart-store";
 import type { ProductDetail, ProductVariant } from "@/types/api";
 
@@ -11,12 +12,18 @@ export function AddToCartButton({
   variant,
   quantity,
   onRequireSelection,
+  size = "xl",
+  label = "Tambah ke keranjang",
+  className,
 }: {
   product: ProductDetail;
   variant: ProductVariant | undefined;
   quantity: number;
   /** Dipanggil jika pembeli belum memilih ukuran/warna. */
   onRequireSelection: () => void;
+  size?: "lg" | "xl";
+  label?: string;
+  className?: string;
 }) {
   const router = useRouter();
   const addItem = useCartStore((state) => state.addItem);
@@ -63,8 +70,8 @@ export function AddToCartButton({
   }
 
   return (
-    <Button size="xl" className="w-full" disabled={soldOut} onClick={handleClick}>
-      {soldOut ? "Stok habis" : "Tambah ke keranjang"}
+    <Button size={size} className={cn("w-full", className)} disabled={soldOut} onClick={handleClick}>
+      {soldOut ? "Stok habis" : label}
     </Button>
   );
 }

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { CatalogSidebar, CatalogToolbar } from "@/components/shop/catalog-filters";
+import { CatalogChips, CatalogSidebar, SearchChip, SortSelect } from "@/components/shop/catalog-filters";
 import { CatalogPagination, ProductGrid } from "@/components/shop/product-grid";
 import { serverGet, serverGetPaginated } from "@/lib/api-server";
 import { buildCatalogHref, parseSort, type CatalogParams } from "@/lib/catalog";
@@ -66,19 +66,27 @@ export default async function CatalogPage({ searchParams }: { searchParams: Sear
 
   return (
     <div className="container-shop pb-8">
-      <div className="sticky top-14 z-30 -mx-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-background px-4 py-3 sm:-mx-6 sm:px-6 lg:top-16 lg:-mx-10 lg:px-10 lg:py-4">
-        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
-          {titleFor(params, categories)}{" "}
-          <span className="text-sm font-normal tracking-normal text-muted-foreground tabular-nums">
-            {result.meta.total} produk
-          </span>
-        </h1>
-        <CatalogToolbar categories={categories} current={params} />
+      <div className="pt-6 pb-2 lg:pt-10 lg:pb-3">
+        <h1 className="heading-display text-3xl sm:text-4xl">{titleFor(params, categories)}</h1>
+        <p className="mt-1.5 text-sm text-muted-foreground tabular-nums lg:hidden">{result.meta.total} produk</p>
       </div>
 
-      <div className="mt-3 lg:grid lg:grid-cols-[180px_minmax(0,1fr)] lg:gap-10">
+      {/* Menempel di bawah header; ikut naik ke tepi atas saat header tersembunyi. */}
+      <div className="sticky-under-header z-30 -mx-[var(--gutter)] bg-background px-[var(--gutter)] py-2">
+        <div className="flex items-center gap-2">
+          <CatalogChips categories={categories} current={params} />
+          <div className="hidden min-w-0 flex-1 items-center gap-4 lg:flex">
+            <p className="text-sm text-muted-foreground tabular-nums">{result.meta.total} produk</p>
+            <SearchChip current={params} />
+          </div>
+          <SortSelect current={params} />
+        </div>
+      </div>
+
+      <div className="mt-3 lg:mt-4 lg:grid lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-10">
         <CatalogSidebar categories={categories} current={params} />
         <div>
+          <h2 className="sr-only">Daftar produk</h2>
           <ProductGrid
             products={result.data}
             emptyMessage={params.search ? "Produk yang kamu cari tidak ditemukan." : "Belum ada produk di kategori ini."}

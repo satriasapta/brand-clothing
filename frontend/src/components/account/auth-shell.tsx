@@ -17,7 +17,7 @@ export function AuthShell({
     <div className="container-shop grid gap-12 pt-10 pb-8 sm:pt-16 lg:grid-cols-12 lg:gap-10">
       <div className="lg:col-span-5 xl:col-span-4">
         <h1 className="heading-display text-4xl sm:text-5xl">{title}</h1>
-        <p className="mt-4 text-[15px] leading-7 text-muted-foreground">{intro}</p>
+        <p className="mt-4 text-base leading-7 text-muted-foreground">{intro}</p>
         <div className="mt-8">{children}</div>
         <p className="mt-6 text-[15px] text-muted-foreground">{footer}</p>
       </div>

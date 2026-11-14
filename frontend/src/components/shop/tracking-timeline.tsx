@@ -25,7 +25,7 @@ export function CopyButton({ value, label = "Salin" }: { value: string; label?: 
   }
 
   return (
-    <Button type="button" variant="outline" size="sm" onClick={copy} aria-label={`${label} ${value}`}>
+    <Button type="button" variant="outline" size="lg" onClick={copy} aria-label={`${label} ${value}`}>
       {copied ? <Check /> : <Copy />}
       {copied ? "Disalin" : label}
     </Button>
@@ -57,7 +57,7 @@ export function TrackingTimeline({
   const officialUrl = query.data?.officialTrackingUrl ?? fallbackTrackingUrl;
 
   return (
-    <div className="border p-5 sm:p-6">
+    <div className="rounded-xl border p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-sm text-muted-foreground">Nomor resi {courierName}</p>

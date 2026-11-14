@@ -43,7 +43,9 @@ export function WhatsAppButton() {
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Chat via WhatsApp"
-      className="fixed right-4 bottom-4 z-40 inline-flex size-13 items-center justify-center rounded-full bg-[#1faa53] text-white shadow-[0_6px_18px_rgba(0,0,0,0.16)] transition hover:bg-[#178a43] sm:right-6 sm:bottom-6"
+      // Naik otomatis bila ada bar yang menempel di bawah layar (--bottom-bar-h), agar tidak bertumpuk.
+      style={{ bottom: "calc(1rem + var(--bottom-bar-h, 0px) + env(safe-area-inset-bottom, 0px))" }}
+      className="fixed right-4 z-40 inline-flex size-13 items-center justify-center rounded-full bg-[#178a43] text-white shadow-[0_6px_18px_rgba(0,0,0,0.18)] transition-[bottom,background-color,transform] duration-300 ease-smooth hover:bg-[#126e36] active:scale-95 sm:right-6"
     >
       <MessageCircle className="size-6" strokeWidth={1.8} />
     </a>

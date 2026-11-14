@@ -42,7 +42,7 @@ function OrderRow({ order }: { order: AccountOrder }) {
               src={item.imageUrl}
               alt=""
               sizes="64px"
-              className="h-20 w-16"
+              className="h-20 w-16 rounded-md"
             />
           ))}
         </div>
@@ -120,7 +120,7 @@ export function OrderHistory() {
       </ul>
       {meta.totalPages > 1 && (
         <div className="mt-6 flex items-center justify-between text-sm">
-          <Button variant="outline" disabled={page <= 1 || query.isFetching} onClick={() => setPage(page - 1)}>
+          <Button variant="outline" size="lg" disabled={page <= 1 || query.isFetching} onClick={() => setPage(page - 1)}>
             Lebih baru
           </Button>
           <span className="text-muted-foreground">
@@ -128,6 +128,7 @@ export function OrderHistory() {
           </span>
           <Button
             variant="outline"
+            size="lg"
             disabled={page >= meta.totalPages || query.isFetching}
             onClick={() => setPage(page + 1)}
           >

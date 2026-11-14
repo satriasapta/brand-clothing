@@ -12,7 +12,7 @@ export default function ReturnPolicyPage() {
   return (
     <div className="container-shop pt-10 pb-8 sm:pt-16">
       <div className="max-w-2xl">
-      <h1 className="heading-display text-4xl sm:text-6xl">{policy.title}</h1>
+      <h1 className="display text-[clamp(2.5rem,10.5vw,5rem)]">{policy.title}</h1>
       <p className="mt-6 text-lg leading-8 text-foreground/80">{policy.intro}</p>
       <div className="prose-shop mt-4">
         {policy.sections.map((section) => (

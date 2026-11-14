@@ -10,7 +10,8 @@ import type { AddressFieldValues } from "@/lib/validators";
 import type { Area } from "@/types/api";
 import { AreaAutocomplete } from "./area-autocomplete";
 
-export const inputClass = "h-12 px-3.5 text-[15px]";
+// 16px di semua ukuran layar: di bawah itu iOS Safari otomatis memperbesar halaman saat kolom difokus.
+export const inputClass = "h-12 px-3.5 text-base md:text-base";
 
 /**
  * Field penerima + alamat (nama, HP, kecamatan, alamat lengkap). Dipakai checkout dan buku alamat;
@@ -95,7 +96,7 @@ export function AddressFields() {
           <FieldError errors={[errors.areaId]} />
         </Field>
       ) : (
-        <div className="space-y-5 border-l-2 border-foreground pl-4 sm:pl-5">
+        <div className="space-y-5 rounded-lg bg-surface p-4 sm:p-5">
           <p className="text-sm text-muted-foreground">
             Pencarian kecamatan sedang tidak tersedia, jadi wilayah diisi manual.{" "}
             <button type="button" className="link-underline text-foreground" onClick={() => setValue("manualMode", false)}>
@@ -154,7 +155,7 @@ export function AddressFields() {
           rows={3}
           autoComplete="street-address"
           placeholder="Nama jalan, nomor rumah, RT/RW, patokan"
-          className="min-h-24 px-3.5 py-3 text-[15px]"
+          className="min-h-24 px-3.5 py-3 text-base md:text-base"
           aria-invalid={!!errors.address}
           {...register("address")}
         />

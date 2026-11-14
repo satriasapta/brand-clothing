@@ -59,7 +59,7 @@ export function AreaAutocomplete({
           type="button"
           data-invalid={invalid || undefined}
           className={cn(
-            "flex h-12 w-full items-center gap-3 rounded-md border border-input bg-background px-4 text-left text-[15px] outline-none focus-visible:border-foreground focus-visible:ring-1 focus-visible:ring-foreground",
+            "flex h-12 w-full items-center gap-3 rounded-md border border-input bg-background px-4 text-left text-base outline-none focus-visible:border-foreground focus-visible:ring-1 focus-visible:ring-foreground",
             invalid && "border-destructive",
           )}
         >
@@ -77,6 +77,8 @@ export function AreaAutocomplete({
             onValueChange={setSearch}
             placeholder="Ketik minimal 3 huruf, contoh: Kebayoran"
             maxLength={50}
+            // 16px di HP: mencegah iOS memperbesar halaman saat kolom pencarian difokus.
+            className="text-base md:text-sm"
           />
           <CommandList>
             {!enabled ? (
@@ -103,7 +105,7 @@ export function AreaAutocomplete({
                         onSelect(area);
                         setOpen(false);
                       }}
-                      className="items-start py-2"
+                      className="min-h-11 items-start py-2.5"
                     >
                       <Check className={cn("mt-0.5 size-4", value?.id === area.id ? "opacity-100" : "opacity-0")} />
                       <span className="leading-snug">{area.name}</span>

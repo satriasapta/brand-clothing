@@ -12,7 +12,7 @@ export default function OrderLookupPage() {
     <div className="container-shop pt-10 pb-8 sm:pt-16">
       <div className="w-full max-w-md">
         <h1 className="heading-display text-4xl sm:text-5xl">Cek pesanan</h1>
-        <p className="mt-4 text-[15px] leading-7 text-muted-foreground">
+        <p className="mt-4 text-base leading-7 text-muted-foreground">
           Masukkan nomor pesanan (contoh: INV-20261105-7K2QX) dan nomor HP yang kamu gunakan saat checkout. Punya
           akun?{" "}
           <Link href="/account" className="link-underline text-foreground">

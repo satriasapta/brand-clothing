@@ -46,7 +46,7 @@ export function ShippingOptions({
 
   if (errorMessage) {
     return (
-      <div className="border-l-2 border-destructive pl-3 text-sm text-destructive" role="alert">
+      <div className="rounded-lg bg-destructive/8 px-4 py-3 text-sm font-medium text-destructive" role="alert">
         {errorMessage}
       </div>
     );
@@ -66,7 +66,7 @@ export function ShippingOptions({
           if (option) onChange(option);
         }}
         aria-invalid={invalid || undefined}
-        className="gap-0 -space-y-px"
+        className="gap-2"
       >
         {quote.options.map((option) => {
           const key = shippingOptionKey(option);
@@ -76,8 +76,8 @@ export function ShippingOptions({
               key={key}
               htmlFor={`ship-${key}`}
               className={cn(
-                "flex cursor-pointer items-center gap-4 border px-4 py-4 transition-colors",
-                selected ? "relative z-10 border-foreground" : "hover:border-foreground/40",
+                "flex cursor-pointer items-center gap-4 rounded-lg border px-4 py-4 transition-colors",
+                selected ? "border-foreground ring-1 ring-foreground" : "hover:border-foreground/40",
                 invalid && !value && "border-destructive",
               )}
             >

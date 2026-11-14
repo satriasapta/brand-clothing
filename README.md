@@ -74,7 +74,9 @@ npm run dev                   # http://localhost:3000 (toko) · http://localhost
 Catatan:
 
 - Di development, `/api/*` dan `/uploads/*` diteruskan ke backend lewat `rewrites` di `next.config.ts`; di production lewat Nginx.
-- Konten statis (nama toko, banner, Tentang Kami, Kontak, Kebijakan Pengembalian, teks WhatsApp) ada di `src/config/site.ts`. Ganti `public/banners/hero.svg` dengan foto koleksi.
+- Konten statis (nama toko, hero, pernyataan brand, Tentang Kami, Kontak, Kebijakan Pengembalian, teks WhatsApp) ada di `src/config/site.ts`. Untuk hero berupa foto koleksi selebar layar: taruh fotonya di `public/banners/` lalu isi `hero.image`; jika dikosongkan, hero memakai foto produk pilihan.
+- Foto produk dikecilkan otomatis oleh Next (`/_next/image`) sesuai lebar layar. Next mengambil file aslinya dari backend lewat rewrites `/uploads`, jadi backend harus hidup dan `API_PROXY_TARGET` benar — juga di production.
+- Tema toko (warna, bentuk tombol, huruf judul) diatur di `src/app/globals.css`. Panel admin memakai tema terpisah lewat class `admin-root`.
 - Variabel `NEXT_PUBLIC_*` ditanam saat `npm run build` — build ulang setelah mengubahnya.
 - Cache Components (default Next 16) sengaja dimatikan: semua data toko diambil per request, dan `next build` tidak membutuhkan backend yang sedang hidup.
 - `next lint` sudah dihapus di Next 16; gunakan `npm run lint` (ESLint CLI) dan `npm run typecheck`.

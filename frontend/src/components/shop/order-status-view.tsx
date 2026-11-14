@@ -20,8 +20,8 @@ const POLL_DURATION_MS = 2 * 60_000;
 
 function StatusPanel({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="border-l-2 border-foreground py-1 pl-5">
-      <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+    <div className="rounded-xl bg-surface p-5 sm:p-6">
+      <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
       {children && <div className="mt-2 text-[15px] leading-6 text-foreground/80">{children}</div>}
     </div>
   );
@@ -52,7 +52,7 @@ export function OrderStatusView({ initialOrder, token }: { initialOrder: OrderPu
   const shipping = order.shipping;
 
   return (
-    <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-16">
+    <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-16">
       <WhatsAppMessage text={siteConfig.whatsapp.orderMessage(order.orderNumber)} />
 
       <div className="space-y-8">
@@ -158,8 +158,12 @@ export function OrderStatusView({ initialOrder, token }: { initialOrder: OrderPu
         </div>
       </div>
 
-      <aside className="bg-surface p-5 sm:p-6 lg:sticky lg:top-24 lg:self-start" aria-label="Rincian pesanan">
-        <h2 className="text-lg font-semibold tracking-tight">Rincian pesanan</h2>
+      <aside
+        className="rounded-xl bg-surface p-5 transition-[top] duration-300 ease-smooth sm:p-6 lg:sticky lg:self-start"
+        style={{ top: "calc(var(--header-offset) + 1.5rem)" }}
+        aria-label="Rincian pesanan"
+      >
+        <h2 className="text-xl font-semibold tracking-tight">Rincian pesanan</h2>
         <OrderSummary
           className="mt-5"
           lines={order.items.map((item, index) => ({
